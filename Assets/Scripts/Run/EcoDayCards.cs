@@ -9,7 +9,7 @@ public static class EcoDayCards
     public sealed class Card
     {
         public string id, title, text, icon, cost = "";
-        public bool repeatable = true;
+        public bool repeatable = true, strong;
         public EcoProblem? favoured;
     }
 
@@ -34,28 +34,48 @@ public static class EcoDayCards
         new Card { id = "night_patrol", title = "Gece devriyesi", text = "Run boyunca her bölgede günde 2 tehdit daha az doğar", icon = "poi_enemy", repeatable = false, favoured = EcoProblem.Waste },
         new Card { id = "scrap_auction", title = "Hurda müzayedesi", text = "+25 metal, +25 plastik", cost = "Bedel: vadiye 3 yeni atık yığını dökülür", icon = "scrap" },
         new Card { id = "lake_dredging", title = "Göl tabanı taraması", text = "Kirli gölde su −20; balık stoku +2", cost = "Bedel: 20 metal", icon = "region_lake_dirty", favoured = EcoProblem.DirtyLake },
+        // Strong offers with a price (GDD v5 §21 "Geri bildirim 22"): one of them is in every morning hand of a rolled valley.
+        new Card { id = "express_convoy", title = "Dizel konvoy", text = "+60 metal, +40 plastik", cost = "Bedel: bütün bölgelerde hava +5, karbon +5", icon = "metal", strong = true },
+        new Card { id = "chem_treatment", title = "Kimyasal arıtma", text = "Kirli gölde su kirliliği −35", cost = "Bedel: bütün balık stokları −3, göl toprağı +10", icon = "water_quality", strong = true, favoured = EcoProblem.DirtyLake },
+        new Card { id = "controlled_burn", title = "Kontrollü yakma", text = "Bütün yangınlar söner, bu akşamki yangın krizi zayıflar, +10 kompost", cost = "Bedel: ormanda örtü −%8, hava +8", icon = "poi_fire", strong = true, favoured = EcoProblem.Wildfire },
+        new Card { id = "smoke_wash", title = "Baca yıkama", text = "Sanayide ve şehirde hava −25", cost = "Bedel: bütün göllerde su kirliliği +10", icon = "air", strong = true, favoured = EcoProblem.Smog },
+        new Card { id = "incinerator", title = "Atık yakma fırını", text = "14 atık yığını yok olur, malzemesi sana gelir", cost = "Bedel: şehirde hava +12, karbon +10", icon = "scrap", strong = true, favoured = EcoProblem.Waste },
+        new Card { id = "energy_drive", title = "Enerji seferberliği", text = "Run boyunca güneş ve rüzgâr %30 fazla üretir", cost = "Bedel: 25 metal, 15 plastik", icon = "electricity", repeatable = false, strong = true, favoured = EcoProblem.Warming },
+        new Card { id = "bait_station", title = "Yem istasyonu", text = "+40 metal, +25 plastik", cost = "Bedel: bugün her bölgede 3 tehdit fazla doğabilir", icon = "poi_enemy", strong = true },
     };
 
     public static Card Find(string id) => All.FirstOrDefault(c => c.id == id);
 
-    public static string[] Draw(int seed, int day, EcoProblem problem, ICollection<string> taken, int count)
+    public static string[] Draw(int seed, int day, EcoProblem problem, ICollection<string> taken, int count, bool pricey = true)
     {
         var rng = new System.Random(seed * 31 + day * 977 + 11);
-        var pool = All.Where(c => c.repeatable || taken == null || !taken.Contains(c.id)).ToList();
+        var pool = All.Where(c => c.repeatable || taken == null || !taken.Contains(c.id)).Where(c => pricey || !c.strong).ToList();
         var result = new List<string>();
+        // A rolled valley's hand holds exactly one strong card with a price, and always one that costs nothing, so a
+        // player without materials is never stuck on the morning screen.
+        Card strong = pricey && count > 1 ? Pick(rng, pool.Where(c => c.strong).ToList(), problem) : null;
+        if (strong != null) { pool.RemoveAll(c => c.strong); count--; }
         while (result.Count < count && pool.Count > 0)
         {
-            float total = pool.Sum(c => c.favoured == problem ? 2.2f : 1f);
-            double roll = rng.NextDouble() * total;
-            var chosen = pool[pool.Count - 1];
-            foreach (var c in pool)
-            {
-                roll -= c.favoured == problem ? 2.2f : 1f;
-                if (roll <= 0) { chosen = c; break; }
-            }
+            bool last = strong != null && result.Count == count - 1 && result.All(id => Find(id).cost.Length > 0);
+            var chosen = Pick(rng, last ? pool.Where(c => c.cost.Length == 0).ToList() : pool, problem);
+            if (chosen == null) break;
             result.Add(chosen.id); pool.Remove(chosen);
         }
+        if (strong != null) result.Insert(rng.Next(result.Count + 1), strong.id);
         return result.ToArray();
+    }
+
+    private static Card Pick(System.Random rng, List<Card> pool, EcoProblem problem)
+    {
+        if (pool.Count == 0) return null;
+        double roll = rng.NextDouble() * pool.Sum(c => c.favoured == problem ? 2.2f : 1f);
+        foreach (var c in pool)
+        {
+            roll -= c.favoured == problem ? 2.2f : 1f;
+            if (roll <= 0) return c;
+        }
+        return pool[pool.Count - 1];
     }
 
     /// <summary>Applies one card. Returns the feedback line, or null when it cannot be taken (e.g. not enough metal).</summary>
@@ -69,18 +89,41 @@ public static class EcoDayCards
             case "bike_lanes": EcoRun.RegionOf(EcoRegionInfo.Kind.City)?.AddPollution(-8f, 0f, 0f, -12f); return "Bisiklet yolları açıldı: şehirde karbon ve duman azaldı";
             case "wind_survey": run.State.windBoost *= 1.25f; return "Rüzgâr ölçüldü: türbinler daha verimli";
             case "panel_cleaning": run.State.solarBoost *= 1.2f; return "Paneller temizlendi: güneş üretimi arttı";
-            case "volunteers":
+            case "volunteers": return Collect(player, 8, "Gönüllüler", "");
+            case "incinerator":
+                EcoRun.RegionOf(EcoRegionInfo.Kind.City)?.AddPollution(12f, 0f, 0f, 10f);
+                return Collect(player, 14, "Fırın", "; şehrin havası kötüleşti");
+            case "express_convoy":
+                player?.ReturnMaterials(60, 40);
+                foreach (var region in Object.FindObjectsByType<EcoRegion>(FindObjectsSortMode.None)) region.AddPollution(5f, 0f, 0f, 5f);
+                return "Konvoy geldi: +60 metal, +40 plastik; vadinin havası kötüleşti";
+            case "chem_treatment":
+                EcoRun.RegionOf(EcoRegionInfo.Kind.Lake)?.AddPollution(0f, -35f, 10f, 0f);
+                foreach (var spot in Object.FindObjectsByType<EcoFishingSpot>(FindObjectsSortMode.None)) spot.population = Mathf.Max(0f, spot.population - 3f);
+                return "Göl hızla temizlendi; balıklar ve kıyı toprağı zarar gördü";
+            case "controlled_burn":
             {
-                int metal = 0, plastic = 0, piles = 0;
-                foreach (var waste in Object.FindObjectsByType<RecyclableResource>(FindObjectsSortMode.InstanceID))
-                {
-                    if (piles >= 8 || waste == null || waste.Claimed || waste.GetComponent<EnemyLootDrop>() != null) continue;
-                    metal += waste.metal; plastic += waste.plastic;
-                    if (waste.TryClaim()) piles++;
-                }
-                player?.ReturnMaterials(metal, plastic);
-                return piles > 0 ? "Gönüllüler " + piles + " yığın topladı: +" + metal + " metal, +" + plastic + " plastik" : "Toplanacak atık yığını kalmamış; gönüllüler teşekkür etti";
+                foreach (var fire in Object.FindObjectsByType<EcoFire>(FindObjectsSortMode.None)) fire.Extinguish(1000f);
+                run.State.fireGuardDay = run.RunDay;
+                var wood = EcoRun.RegionOf(EcoRegionInfo.Kind.Grove) ?? EcoRun.RegionOf(EcoRegionInfo.Kind.Wind);
+                if (wood != null) { wood.vegetation = Mathf.Max(0.03f, wood.vegetation - 0.08f); wood.AddPollution(8f, 0f, 0f, 0f); }
+                player?.ReturnMaterials(0, 0, 10);
+                return "Yangınlar söndü, +10 kompost; ormanın örtüsü azaldı";
             }
+            case "smoke_wash":
+                EcoRun.RegionOf(EcoRegionInfo.Kind.Industry)?.AddPollution(-25f, 0f, 0f, 0f);
+                EcoRun.RegionOf(EcoRegionInfo.Kind.City)?.AddPollution(-25f, 0f, 0f, 0f);
+                foreach (var info in Object.FindObjectsByType<EcoRegionInfo>(FindObjectsSortMode.None))
+                    if (info.kind == EcoRegionInfo.Kind.Lake && info.TryGetComponent<EcoRegion>(out var dirtied)) dirtied.AddPollution(0f, 10f, 0f, 0f);
+                return "Bacalar yıkandı: hava temizlendi, kirli su göllere aktı";
+            case "energy_drive":
+                if (player == null || !player.TrySpendMaterials(25, 15)) return null;
+                run.State.solarBoost *= 1.3f; run.State.windBoost *= 1.3f;
+                return "Seferberlik başladı: güneş ve rüzgâr %30 fazla üretecek";
+            case "bait_station":
+                player?.ReturnMaterials(40, 25);
+                run.State.lureDay = run.RunDay;
+                return "Yem kuruldu: +40 metal, +25 plastik; bugün daha çok tehdit gelecek";
             case "saplings":
             {
                 var grove = EcoRun.RegionOf(EcoRegionInfo.Kind.Grove) ?? EcoRun.RegionOf(EcoRegionInfo.Kind.Wind);
@@ -134,5 +177,19 @@ public static class EcoDayCards
                 return "Göl tabanı tarandı: su temizlendi, balık arttı";
         }
         return "";
+    }
+
+    private static string Collect(PlayerWeaponSystem player, int limit, string who, string after)
+    {
+        int metal = 0, plastic = 0, piles = 0;
+        foreach (var waste in Object.FindObjectsByType<RecyclableResource>(FindObjectsSortMode.InstanceID))
+        {
+            if (piles >= limit || waste == null || waste.Claimed || waste.GetComponent<EnemyLootDrop>() != null) continue;
+            int m = waste.metal, p = waste.plastic;
+            if (!waste.TryClaim()) continue;
+            metal += m; plastic += p; piles++;
+        }
+        player?.ReturnMaterials(metal, plastic);
+        return (piles > 0 ? who + " " + piles + " yığın topladı: +" + metal + " metal, +" + plastic + " plastik" : "Toplanacak atık yığını kalmamış") + after;
     }
 }

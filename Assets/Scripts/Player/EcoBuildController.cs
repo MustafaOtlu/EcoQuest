@@ -167,11 +167,11 @@ public sealed class EcoBuildController : MonoBehaviour
             bool full = targetStructure.RefundOf(out int backMetal, out int backPlastic);
             string back = (backMetal > 0 ? " +" + backMetal + " metal" : "") + (backPlastic > 0 ? " +" + backPlastic + " plastik" : "");
             Status = EcoKeys.Tag(EcoKeys.Action.Dismantle) + " Sök •" + (back.Length > 0 ? back : " iade yok") + (full ? " (tam iade)" : " (yarısı)")
-                + "\n" + EcoKeys.Tag(EcoKeys.Action.Toggle) + " Tamir • Sağlamlık %" + targetStructure.integrity.ToString("0")
+                + "\n" + targetStructure.RepairHint
                 + (targetStructure.UpgradeHint.Length > 0 ? "\n" + targetStructure.UpgradeHint : "");
             EcoRemoveHighlight.Show(targetStructure.gameObject);
         }
-        else if (targetStructure != null) Status = EcoKeys.Tag(EcoKeys.Action.Toggle) + " Tamir • Sağlamlık %" + targetStructure.integrity.ToString("0") + "\n" + targetStructure.UpgradeHint;
+        else if (targetStructure != null) Status = targetStructure.RepairHint + "\n" + targetStructure.UpgradeHint;
         bool click = mouse != null && mouse.leftButton.wasPressedThisFrame;
         // Clicking a spot that does not work shakes the red ghost and flashes it instead of doing nothing.
         if (!valid && click && targetStructure == null)

@@ -48,7 +48,7 @@ public sealed class EcoEnemySpawnZone : MonoBehaviour
         if (today > BudgetDay) { BudgetDay = today; SpawnedToday = 0; }
         elapsed += seconds;
         if (elapsed < nextSpawn) return;
-        nextSpawn = elapsed + Mathf.Max(1, spawnInterval);
+        nextSpawn = elapsed + Mathf.Max(1, spawnInterval / EcoRun.EnemyFactor);
         if (!CanSpawn() || !TryChoosePrefab(out var prefab) || !TryFindPosition(prefab, out var position)) return;
         var instance = Instantiate(prefab, position, Quaternion.identity);
         instance.name = prefab.name + " (" + region.regionName + ")";
@@ -56,11 +56,14 @@ public sealed class EcoEnemySpawnZone : MonoBehaviour
         if (brain == null) { Destroy(instance); return; }
         SpawnedToday++;
     }
+    /// <summary>Today's allowance: the difficulty scales it and the "Yem istasyonu" card adds to it for one day.</summary>
+    public int Budget => Mathf.Max(0, Mathf.RoundToInt(dailyBudget * EcoRun.EnemyFactor) + EcoRun.LuredToday);
+    public int Limit => Mathf.Max(0, EcoRun.EnemyFactor > 1f ? zoneLimit + 1 : zoneLimit);
     private bool CanSpawn()
     {
         if (region == null || !region.isActiveAndEnabled || player == null || !player.gameObject.activeInHierarchy
-            || EcoNavigation.Current == null || !EcoNavigation.Current.Ready || SpawnedToday >= Mathf.Max(0, dailyBudget)
-            || AliveCount >= Mathf.Max(0, zoneLimit)) return false;
+            || EcoNavigation.Current == null || !EcoNavigation.Current.Ready || SpawnedToday >= Budget
+            || AliveCount >= Limit) return false;
         int population = 0;
         foreach (var enemy in FindObjectsByType<EnemyBrain>(FindObjectsSortMode.None))
             if (enemy.Health > 0 && ++population >= Mathf.Max(0, globalLimit)) return false;
@@ -118,11 +121,18 @@ public sealed class EcoEnemySpawnZone : MonoBehaviour
         var motor = prefab.GetComponent<CharacterController>();
         float radius = motor != null ? Mathf.Max(0.35f, motor.radius * Mathf.Abs(prefab.transform.localScale.x)) : 0.4f;
         float height = motor != null ? Mathf.Max(radius * 2, motor.height * Mathf.Abs(prefab.transform.localScale.y)) : 1.8f;
+        // Six in ten spawns in a run appear within walking distance of a building their species raids.
+        var prey = EcoRaids.Active && Random.value < 0.6f && prefab.TryGetComponent<EnemyBrain>(out var raider) ? EcoRaids.PreyIn(region, raider.species) : null;
         for (int attempt = 0; attempt < 20; attempt++)
         {
             Vector3 local = new Vector3(Random.Range(-region.size.x * 0.45f, region.size.x * 0.45f), 0,
                 Random.Range(-region.size.y * 0.45f, region.size.y * 0.45f));
             Vector3 candidate = region.transform.TransformPoint(local);
+            if (prey != null && attempt < 12)
+            {
+                float angle = Random.value * Mathf.PI * 2f, away = Random.Range(10f, 15f);
+                candidate = new Vector3(prey.transform.position.x + Mathf.Cos(angle) * away, candidate.y, prey.transform.position.z + Mathf.Sin(angle) * away);
+            }
             if (!Physics.Raycast(candidate + Vector3.up * 12, Vector3.down, out var ground, 40, ~(1 << 2 | 1 << 5), QueryTriggerInteraction.Ignore)) continue;
             if (ground.collider.GetComponentInParent<WeaponWaterSource>() != null || ground.collider.GetComponentInParent<EcoStructure>() != null
                 || ground.collider.GetComponentInParent<EcoVegetation>() != null || ground.collider.GetComponentInParent<EnemyBrain>() != null
@@ -137,7 +147,7 @@ public sealed class EcoEnemySpawnZone : MonoBehaviour
         }
         return false;
     }
-    public string Describe() => "Çevresel tehditler " + AliveCount + "/" + zoneLimit + " • Bugün " + SpawnedToday + "/" + dailyBudget
+    public string Describe() => "Çevresel tehditler " + AliveCount + "/" + Limit + " • Bugün " + SpawnedToday + "/" + Budget
         + "\n" + (Mathf.Max(region.airPollution, region.waterPollution, region.soilPollution, region.carbon) <= pollutionThreshold
             ? "Temiz bölge: yeni çevresel tehdit oluşmuyor." : "Kirli hava: Duman/Asit • kirli toprak: Teneke/Asit • karbon: Alev • kirli göl: Salya");
 }

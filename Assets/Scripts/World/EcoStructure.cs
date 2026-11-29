@@ -61,14 +61,31 @@ public sealed class EcoStructure : MonoBehaviour
         integrity = Mathf.Max(0, integrity - amount);
         if (power != null) power.condition = integrity / 100f;
     }
+    /// <summary>GDD §9: missing integrity × 25 % of the base materials, rounded up; the run's difficulty scales it.</summary>
+    public void RepairCost(out int metal, out int plastic)
+    {
+        metal = plastic = 0;
+        int index = EcoBuildingCatalog.Find(buildingId);
+        if (index < 0 || integrity >= 100f) return;
+        var entry = EcoBuildingCatalog.Entries[index];
+        float share = (100f - integrity) / 100f * 0.25f * EcoRun.RepairFactor;
+        metal = Mathf.CeilToInt(entry.Metal * share); plastic = Mathf.CeilToInt(entry.Plastic * share);
+    }
+    public string RepairHint
+    {
+        get
+        {
+            RepairCost(out int metal, out int plastic);
+            return EcoKeys.Tag(EcoKeys.Action.Toggle) + " Tamir • Sağlamlık %" + integrity.ToString("0") + (metal + plastic > 0 ? " • " + metal + "M / " + plastic + "P" : "");
+        }
+    }
     public bool Repair(PlayerWeaponSystem owner)
     {
         int index = EcoBuildingCatalog.Find(buildingId);
         if (owner == null || index < 0 || integrity >= 100f) return false;
         var entry = EcoBuildingCatalog.Entries[index];
-        // GDD §9: repair = missing integrity × 25 % of the base materials, rounded up.
-        float fraction = (100f - integrity) / 100f;
-        if (!owner.TrySpendMaterials(Mathf.CeilToInt(entry.Metal * fraction * 0.25f), Mathf.CeilToInt(entry.Plastic * fraction * 0.25f))) return false;
+        RepairCost(out int metal, out int plastic);
+        if (!owner.TrySpendMaterials(metal, plastic)) return false;
         integrity = 100;
         if (power != null) power.condition = 1;
         owner.ShowFeedback(entry.Name + " onarıldı."); return true;

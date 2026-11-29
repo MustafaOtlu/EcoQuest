@@ -230,7 +230,9 @@ public sealed class EnemyBrain : MonoBehaviour
             nextEcologyDecision = Time.time + 1f;
             ecologyTarget = EnemyEcoTarget.Select(species, home, leashRange, transform.position, Eye, attackRange, transform);
         }
-        return ecologyTarget != null && ecologyTarget.IsAlive;
+        bool found = ecologyTarget != null && ecologyTarget.IsAlive;
+        if (found && EcoRaids.Active) EcoRaids.Report(ecologyTarget.Component, false);
+        return found;
     }
     private void BeginAttack(EnemyEcoTarget target, PlayerVitals playerTarget)
     {

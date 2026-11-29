@@ -50,6 +50,18 @@ public sealed class EcoScenario
 
     public static float DifficultyScale(EcoDifficulty difficulty) => difficulty == EcoDifficulty.Calm ? 0.85f : difficulty == EcoDifficulty.Crisis ? 1.2f : 1f;
 
+    /// <summary>GDD v5 §21 "Geri bildirim 22": the difficulty also sets the enemies (number, pace, damage to buildings),
+    /// the materials a valley starts with and the price of repairs.</summary>
+    public static float EnemyScale(EcoDifficulty difficulty) => difficulty == EcoDifficulty.Calm ? 0.7f : difficulty == EcoDifficulty.Crisis ? 1.35f : 1f;
+    public static float RepairScale(EcoDifficulty difficulty) => difficulty == EcoDifficulty.Calm ? 0.75f : difficulty == EcoDifficulty.Crisis ? 1.5f : 1f;
+    public static int StartMaterial(int rolled, EcoDifficulty difficulty) => difficulty == EcoDifficulty.Calm ? rolled + 10 : difficulty == EcoDifficulty.Crisis ? rolled / 2 : rolled;
+    public static readonly string[] DifficultyTexts =
+    {
+        "%30 az düşman, +10 başlangıç malzemesi, tamir %25 ucuz.",
+        "Standart düşman, malzeme ve tamir bedeli.",
+        "%35 fazla düşman, yarı başlangıç malzemesi, tamir %50 pahalı."
+    };
+
     /// <summary>The first run is a fixed, gentle valley: authored map values, a dirty lake, the familiar tutorial.</summary>
     public static EcoScenario Training()
     {
@@ -88,8 +100,8 @@ public sealed class EcoScenario
         s.wastePiles = (s.problem == EcoProblem.Waste ? 12 : 4) + rng.Next(4);
         s.solarYield = Lerp(0.85f, 1.15f, rng.NextDouble()) * (s.problem == EcoProblem.Smog ? 0.9f : 1f);
         s.windYield = Lerp(0.85f, 1.15f, rng.NextDouble());
-        s.startMetal = rng.Next(0, 4) * 5;
-        s.startPlastic = rng.Next(0, 4) * 5;
+        s.startMetal = StartMaterial(rng.Next(0, 4) * 5, difficulty);
+        s.startPlastic = StartMaterial(rng.Next(0, 4) * 5, difficulty);
         return s;
     }
 

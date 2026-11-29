@@ -43,7 +43,7 @@ public sealed class EnemyEcoTarget
             var water = hit.GetComponentInParent<EcoWaterNode>();
             var crop = hit.GetComponentInParent<PlantedSeed>();
             if (source != null && source.useRegionalQuality) { component = source; rank = 100; }
-            else if (water != null && water.kind == EcoWaterNode.Kind.Purifier) { component = water; rank = 80; }
+            else if (water != null && (water.kind == EcoWaterNode.Kind.Purifier || EcoRaids.Active && water.kind == EcoWaterNode.Kind.Intake)) { component = water; rank = 80; }
             else if (crop != null) component = crop;
         }
         else
@@ -57,6 +57,8 @@ public sealed class EnemyEcoTarget
             if (component == null) component = hit.GetComponentInParent<EcoStructure>();
         }
         if (component == null) return null;
+        // GDD v5 §21 "Geri bildirim 22": in a run each species goes for its own kind of player building first.
+        if (EcoRaids.Active && EcoRaids.Prefers(species, component.GetComponentInParent<EcoStructure>())) rank = 110;
         var result = new EnemyEcoTarget(component, hit, rank);
         return result.IsAlive ? result : null;
     }
@@ -117,6 +119,7 @@ public sealed class EnemyEcoTarget
     {
         if (!IsAlive || !EcoRegion.Finite(damage) || damage < 0) return false;
         damage = Mathf.Min(damage, 25);
+        if (EcoRaids.Active) EcoRaids.Report(Component, true);
         if (species == EnemyBrain.Species.Smoke && Component is EcoPowerNode solar && solar.kind == EcoPowerNode.Kind.Solar)
         { solar.ApplySmoke(); return true; }
         if (species == EnemyBrain.Species.Slime)
@@ -127,7 +130,12 @@ public sealed class EnemyEcoTarget
                 if (source.TryGetComponent<EcoFishingSpot>(out var fish)) fish.Poison(1);
                 return true;
             }
-            if (Component is EcoWaterNode water && water.kind == EcoWaterNode.Kind.Purifier) { water.ApplySlime(); return true; }
+            if (Component is EcoWaterNode water && (water.kind == EcoWaterNode.Kind.Purifier || EcoRaids.Active && water.kind == EcoWaterNode.Kind.Intake))
+            {
+                water.ApplySlime(); // only slows a purifier; a pump is just worn down
+                if (EcoRaids.Active && water.TryGetComponent<EcoStructure>(out var slimed)) slimed.ReceiveDamage(damage * EcoRaids.DamageScale);
+                return true;
+            }
             if (Component is PlantedSeed crop) { crop.ApplySlime(); return true; }
             return false;
         }
@@ -138,7 +146,7 @@ public sealed class EnemyEcoTarget
         if ((species == EnemyBrain.Species.Tin || species == EnemyBrain.Species.Flame || species == EnemyBrain.Species.Acid)
             && Component is EcoStructure structure)
         {
-            structure.ReceiveDamage(damage);
+            structure.ReceiveDamage(damage * EcoRaids.DamageScale);
             if (species == EnemyBrain.Species.Flame) Ignite(shape.bounds.center + Vector3.up * shape.bounds.extents.y);
             return true;
         }

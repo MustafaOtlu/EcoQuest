@@ -67,7 +67,7 @@ Başlık "Yeni oyun" → brifing (vadi, ana sorun, bölgeler, 3 hedef, zorluk, a
 
 - **Puan (Denge taslağı):** zorunlu hedef 30, bonus 15, sağlık × 0,25, fırtına zaferi 10; en çok 100. S ≥ 90, A ≥ 75, B ≥ 60, sonrası C.
 - **Kaybetme:** sağlık iki sabah üst üste %25'in altında → "Vadi çöktü". 5 gün bitince hiç zorunlu hedef tamamlanmamışsa → "Hedefler tutmadı".
-- **Zorluk:** Sakin ×0,85 / Normal ×1 / Kriz ×1,2 (kirlilik ve kriz gücü); Kriz açılımla gelir ve 1,4× kredi verir. Zorluk hedef seçimini değil yalnız eşikleri değiştirir.
+- **Zorluk:** Sakin ×0,85 / Normal ×1 / Kriz ×1,2 (kirlilik ve kriz gücü); Kriz açılımla gelir ve 1,4× kredi verir. Zorluk hedef seçimini değil eşikleri; ayrıca düşmanı (×0,7 / 1 / 1,35), başlangıç malzemesini (+10 / aynı / yarı) ve tamir bedelini (×0,75 / 1 / 1,5) değiştirir.
 - **Senaryo zarları (`EcoScenario`):** vadinin adı, ana sorunu (kirli göl, duman, yangın, atık, ısınma), bölge başına kirlilik ×0,75–1,3 ve örtü ×0,8–1,15, bir sürpriz kirli bölge (+10–24), başlangıç yangınları, 4–15 atık yığını, güneş ve rüzgâr verimi ×0,85–1,15, 0–15 başlangıç metali/plastiği.
 - **Eğitim Vadisi:** ilk run; sabit tohum, eski haritanın düzeni (batıda Balık Gölü, doğuda Fabrika Gölü, üstte Orman ve Fabrikalar), hiç döndürme yok; hedefler enerji projesi + göl projesi + bonus atık.
 
@@ -122,7 +122,7 @@ Rüzgâr Tepeleri'nin artık kendi hedefi vardır (Aşama 2'de bu karonun hiçbi
 
 Aşama 3 sırasında denenen "Şehrin havası" (şehir AQI) hedefi çıkarıldı: şehirde kalıcı bir kirlilik kaynağı yok, havası oyuncu hiçbir şey yapmasa da temizleniyordu (denge sondası, §6).
 
-### Sabah kartları (19)
+### Sabah kartları (26)
 
 Her sabah 3 kart (açılımla 4), biri alınır. Çekiliş tohum ve güne bağlıdır; ana soruna uyan kartın ağırlığı 2,2×. "Bir kez" kartları run'da bir kez gelir.
 
@@ -132,6 +132,7 @@ Her sabah 3 kart (açılımla 4), biri alınır. Çekiliş tohum ve güne bağl�
 | Politika | Bisiklet yolları*, Yeşil çatılar* (yeni), Karbon vergisi (yeni, bedel 15 metal), Gece devriyesi* (yeni: her bölgede günde 2 tehdit az) |
 | Teknoloji / doğa | Rüzgâr ölçümü*, Panel temizliği*, Bilim ekibi*, Fidan kampanyası, Kıyı sazlıkları, Dere temizliği (yeni), Göl tabanı taraması (bedel 20 metal), Gönüllü temizlik, Yangın ekibi |
 | Bedelli kazanç | Fabrika fazla mesaisi (sanayi kirlenir), Hurda müzayedesi (yeni: +25/+25, 3 yeni atık yığını) |
+| Güçlü, bedelli (her sabah biri) | Dizel konvoy, Kimyasal arıtma, Kontrollü yakma, Baca yıkama, Atık yakma fırını, Enerji seferberliği*, Yem istasyonu |
 
 \* bir kez alınır.
 
@@ -288,3 +289,4 @@ Profil ayrı bir dosyadadır (`<persistentDataPath>/EcoQuest/meta.json`); bir ru
 | 29 Kasım | **Geri bildirim 19: düz göl kıyıları.** Balık Gölü ve Fabrika Gölü karolarının kıyısına arıtma kurulamıyordu: zemin eğimliydi ve göl yolu suya çok yakındı. Göl çevresi 21,6 m'de düz bir teras oldu, yolun zemin alanı terasa sabitlendi ve Göl Yolu merkezden 17 m yerine 20 m'ye alındı. Geniş yolla birlikte karolardaki ağaç, çalı ve kaya dağılımı da yeniden üretildi. Yalnız iki göl karosunu yenileyen menü: EcoQuest/Valley/Build lake tiles only. **Doğrulama:** Üretilen prefablarda yapı kurma kuralının zemin, bölge ve çakışma denetimleri 4×4 m ayak iziyle 36 yönde denendi. Merkezden 11,5–15 m arasında Balık Gölü'nde 24–29, Fabrika Gölü'nde 29–30 yön uygun; kalanlar dere ağzı ve kayalar. Play'de kullanıcı kıyıya arıtma kurdu | Yapıldı |
 | 29 Kasım | **Geri bildirim 20: dikilen ağaçlar beyazdı.** Ağacın yaprak ve gövdesi dokusuz, düz renkli malzemelerdir; dikili bitki kodu bu rengin üstüne beyaz yazıyordu. Durum rengi artık her malzemenin kendi rengiyle çarpılıyor. Kirlenmiş, solmuş ve yanan bitkiler de aynı yolu kullanıyor. **Doğrulama:** Ağaç modeli editörde eski ve yeni kodla yan yana çizildi: eskisi beyaz, yenisi yeşil yapraklı ve kahverengi gövdeli. Play'de dikilen ağaç ve üç sebzenin malzeme rengi korundu | Yapıldı |
 | 29 Kasım | **Geri bildirim 21: göl temizliği çalışıyor ve görünüyor.** Üç hata vardı: göle dönüşü açan kontrol yoktu (gölü canlandır projesi bitirilemiyordu); kirlilik %35 altına inince pompa suyu temiz sayıp arıtmayı durduruyordu (hedef %30); depo borusu dönüşe su bırakmıyordu. Artık arıtmada E dönüş vanasını açıp kapatır, arıtmaya bağlı pompa hedefe kadar çalışır, depo dolana kadar temiz su ikiye bölünür. Anlık geri bildirim: arıtmadan göle su jeti ve halkalar, her puanda "+1 su kalitesi", her 10 puanda, 66'da ve 70'te büyük yazı ve halka, kötüleşirse kırmızı −1, açık girişte kahverengi köpük, kapanınca parıltı; iskele tabelasında kalite, hız, kalan süre veya eksik adım. Göl rengi her puanda değişir. **Doğrulama:** Play'de rastgele vadide hat kuruldu; dönüş kapalıyken 300 sn'de göl 64,01'de kaldı (eski kod), düzeltmeyle oyun içinde 51,8'den 30'un altına indi. Su jeti, +N, 70 yazısı ve tabela ekranda görüldü. Son rötuşlar (yazının yeri, halkaların yeri, hız hesabı) yalnız derlendi | Yapıldı |
+| 29 Kasım | **Geri bildirim 22: zorluk etmenleri (kullanıcı 5, 8 ve 9'u seçti).** **(5) Tesise saldırı (`EcoRaids`):** run'da her tür önce kendi tesisine gider: Teneke panel ve geri dönüşüme, Duman panele, Salya pompa ve arıtmaya, Alev batarya ve şarja, Asit tarla ve depoya. Hedef türün tesisi bölgedeyse doğuşların %60'ı için önce tesisin 10–15 m çevresi denenir. Yola çıkınca mesaj, sonra ekran kenarında yön, mesafe ve sağlamlık gösteren işaret çıkar. Yapıya hasar 0,35 × zorluk (eskiden tam hasardı; baskın sık olduğu için düşürüldü); Duman yalnız paneli isler. **(8) Bedelli kart:** 7 güçlü ve bedelli kart (toplam 26); her sabah tam bir güçlü kart ve en az bir bedelsiz kart gelir. **(9) Zorluk (karar değişikliği):** düşman bütçesi, hızı ve yapı hasarı ×0,7 / 1 / 1,35, Kriz'de bölge sınırı 4; başlangıç malzemesi +10 / aynı / yarı; tamir ×0,75 / 1 / 1,5. Brifingde yazar, tamir bedeli yapı modunda görünür. Eğitim Vadisi değişmez. **Test:** 30 bin çekilişte kart kuralı; Play'de beş türün doğru tesise saldırması, uyarılar, 7 kart, tamir. EditMode testleri çalıştırılmadı (açık sahnede kaydedilmemiş değişiklik var); denge oyuncu testi bekliyor | Yapıldı |

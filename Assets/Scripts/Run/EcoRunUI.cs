@@ -178,7 +178,11 @@ public sealed class EcoRunUI : MonoBehaviour
                     run.SetPendingDifficulty((EcoDifficulty)i);
                 GUI.enabled = true;
             }
-            gy += 44f;
+            gy += 38f;
+            string level = EcoScenario.DifficultyTexts[(int)s.difficulty];
+            float lh = H(small, level, column);
+            GUI.Label(new Rect(right, gy, column, lh), level, small);
+            gy += lh + 8f;
         }
         DrawShop(new Rect(right, gy, column, footer - gy - 8f));
 
@@ -269,7 +273,8 @@ public sealed class EcoRunUI : MonoBehaviour
                 var c = new GUIStyle(cost) { alignment = TextAnchor.UpperCenter };
                 GUI.Label(new Rect(box.x + 12f, box.y + 84f + th + bh, cw - 24f, H(c, card.cost, cw - 24f)), card.cost, c);
             }
-            if (!card.repeatable) GUI.Label(new Rect(box.x + 12f, box.yMax - 82f, cw - 24f, 20f), "bir kez alınır", tag);
+            string note = (card.strong ? "GÜÇLÜ · BEDELLİ" : "") + (card.strong && !card.repeatable ? " · " : "") + (card.repeatable ? "" : "bir kez alınır");
+            if (note.Length > 0) GUI.Label(new Rect(box.x + 12f, box.yMax - 82f, cw - 24f, 20f), note, tag);
             if (GUI.Button(new Rect(box.x + 14f, box.yMax - 54f, cw - 28f, 40f), "Seç", EcoTheme.PrimaryButton))
             {
                 if (run.ChooseCard(card.id))

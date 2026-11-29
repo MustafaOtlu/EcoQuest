@@ -18,7 +18,7 @@ public sealed class EcoRun : MonoBehaviour
     public sealed class RunState
     {
         public bool active, training, finaleWon;
-        public int seed, difficulty, startDay = 1, lastMorningDay, lastCrisisDay, lastWarningDay, lowHealthDays, fireGuardDay = -1, rerollDay = -1;
+        public int seed, difficulty, startDay = 1, lastMorningDay, lastCrisisDay, lastWarningDay, lowHealthDays, fireGuardDay = -1, rerollDay = -1, lureDay = -1;
         public bool patrol;
         public float playSeconds;
         // Start cover per region key: the cap for wild-tree regrowth (EcoRegion.wildCover), kept across loads.
@@ -62,6 +62,11 @@ public sealed class EcoRun : MonoBehaviour
     /// not fix itself in five days; the training valley keeps the gentle v4 rate.</summary>
     public const float NaturalRecovery = 0.35f;
     public static float RecoveryFactor => Current != null && Current.Active ? Current.State.recoveryBoost * (Current.State.training ? 1f : NaturalRecovery) : 1f;
+
+    private static bool Rolled => Current != null && Current.Active && !Current.State.training && Current.Scenario != null;
+    public static float EnemyFactor => Rolled ? EcoScenario.EnemyScale(Current.Scenario.difficulty) : 1f;
+    public static float RepairFactor => Rolled ? EcoScenario.RepairScale(Current.Scenario.difficulty) : 1f;
+    public static int LuredToday => Rolled && Current.State.lureDay == Current.RunDay ? 3 : 0;
 
     private static bool autoStart;
     /// <summary>"Yeni vadi" from the result screen reloads the scene and skips the title straight into a briefing.</summary>
@@ -297,7 +302,7 @@ public sealed class EcoRun : MonoBehaviour
     private void OfferCards()
     {
         int count = EcoMeta.Has("fourth_card") ? 4 : 3;
-        State.offer = EcoDayCards.Draw(State.seed, RunDay, Scenario.problem, State.cards, count);
+        State.offer = EcoDayCards.Draw(State.seed, RunDay, Scenario.problem, State.cards, count, !State.training);
         State.offerOpen = State.offer.Length > 0;
         CardFeedback = "";
         if (State.offerOpen) ui.ShowCards();
@@ -311,7 +316,7 @@ public sealed class EcoRun : MonoBehaviour
         if (!CanReroll) return false;
         State.rerollDay = RunDay;
         var taken = new List<string>(State.cards); taken.AddRange(State.offer.Where(id => !(EcoDayCards.Find(id)?.repeatable ?? true)));
-        var fresh = EcoDayCards.Draw(unchecked(State.seed * 7 + 4099), RunDay, Scenario.problem, taken, State.offer.Length);
+        var fresh = EcoDayCards.Draw(unchecked(State.seed * 7 + 4099), RunDay, Scenario.problem, taken, State.offer.Length, !State.training);
         if (fresh.Length == 0) return false;
         State.offer = fresh; CardFeedback = "Kartlar yenilendi.";
         return true;
