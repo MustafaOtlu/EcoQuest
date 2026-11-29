@@ -15,6 +15,8 @@ public sealed class EcoSound : MonoBehaviour
         public Bus bus = Bus.Effects;
         public float volume = 0.7f, pitchSpread = 0.06f, minGap = 0.05f, range = 32f;
         public int maxVoices = 4;
+        /// <summary>Also heard on the pause screen (rewards, results).</summary>
+        public bool whilePaused;
         /// <summary>Important cues may take the voice of a less important one when all voices are busy.</summary>
         public int priority = 1;
         public Func<AudioClip> fallback;
@@ -38,8 +40,8 @@ public sealed class EcoSound : MonoBehaviour
     private static readonly Dictionary<string, Cue> cues = new Dictionary<string, Cue>();
     private static EcoSound current;
     private readonly List<Voice> voices = new List<Voice>();
-    private readonly Dictionary<string, LoopVoice> loops = new Dictionary<string, LoopVoice>();
-    private readonly List<string> dead = new List<string>();
+    private readonly Dictionary<(string, int), LoopVoice> loops = new Dictionary<(string, int), LoopVoice>();
+    private readonly List<(string, int)> dead = new List<(string, int)>();
     private Transform ears;
     private AudioListener listener;
     private PlayerController player;
@@ -59,11 +61,13 @@ public sealed class EcoSound : MonoBehaviour
         var go = new GameObject("Eco Sound");
         DontDestroyOnLoad(go);
         current = go.AddComponent<EcoSound>();
+        go.AddComponent<EcoSoundscape>();
     }
 
     private void Awake()
     {
         EcoAudio.LoadSettings();
+        EcoSoundscape.RegisterCues();
         ears = new GameObject("Eco Listener").transform;
         ears.SetParent(transform, false);
         listener = ears.gameObject.AddComponent<AudioListener>();
@@ -88,8 +92,8 @@ public sealed class EcoSound : MonoBehaviour
     public static bool Play(string id, float volume = 1f, float pitch = 1f) => current != null && current.Begin(id, Vector3.zero, false, volume, pitch);
 
     /// <summary>Keeps a loop going. Call every frame while it should sound; it fades out by itself once calls stop.</summary>
-    public static void Hold(string id, string owner, Vector3 position, float volume = 1f, float pitch = 1f)
-    { if (current != null) current.KeepLoop(id, id + "/" + owner, position, volume, pitch); }
+    public static void Hold(string id, int owner, Vector3 position, float volume = 1f, float pitch = 1f)
+    { if (current != null) current.KeepLoop(id, (id, owner), position, volume, pitch); }
 
     /// <summary>Lowers music and ambience for a moment so a warning is heard (GDD_v4 "Ses ve müzik").</summary>
     public static void Duck(float level = 0.35f, float seconds = 1.6f)
@@ -143,7 +147,7 @@ public sealed class EcoSound : MonoBehaviour
         var cue = Find(id);
         if (volume <= 0f || Time.unscaledTime < cue.readyAt || Clips(id, cue).Length == 0) return false;
         bool paused = PlayerController.Paused;
-        if (paused && cue.bus != Bus.Interface) return false;
+        if (paused && cue.bus != Bus.Interface && !cue.whilePaused) return false;
         if (placed && (position - ears.position).sqrMagnitude > cue.range * cue.range) return false;
 
         Voice free = null, weakest = null, oldestSame = null; int same = 0;
@@ -189,7 +193,7 @@ public sealed class EcoSound : MonoBehaviour
 
     // ------------------------------------------------------------------ loops
 
-    private void KeepLoop(string id, string key, Vector3 position, float volume, float pitch)
+    private void KeepLoop(string id, (string, int) key, Vector3 position, float volume, float pitch)
     {
         LoopVoice loop;
         if (!loops.TryGetValue(key, out loop))
@@ -199,7 +203,7 @@ public sealed class EcoSound : MonoBehaviour
             int same = 0;
             foreach (var other in loops.Values) if (other.cue == cue) same++;
             if (same >= cue.maxVoices) return;
-            loop = new LoopVoice { cue = cue, source = NewSource("Loop " + key) };
+            loop = new LoopVoice { cue = cue, source = NewSource("Loop " + id) };
             loop.source.clip = Next(cue); loop.source.loop = true; loop.source.volume = 0f;
             loop.source.time = Random.Range(0f, loop.source.clip.length * 0.9f); // neighbours must not run in step
             loops[key] = loop;
@@ -221,7 +225,7 @@ public sealed class EcoSound : MonoBehaviour
         foreach (var v in voices)
         {
             if (v.cue == null) continue;
-            bool world = v.cue.bus != Bus.Interface;
+            bool world = v.cue.bus != Bus.Interface && !v.cue.whilePaused;
             if (paused && world && !v.held && v.source.isPlaying) { v.source.Pause(); v.held = true; }
             else if (!paused && v.held) { v.source.UnPause(); v.held = false; }
             v.source.volume = Mathf.Clamp01(v.gain * BusVolume(v.cue.bus) * (v.cue.bus == Bus.Ambient || v.cue.bus == Bus.Music ? duck : 1f));

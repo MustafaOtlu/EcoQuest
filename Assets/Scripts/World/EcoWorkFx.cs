@@ -25,6 +25,7 @@ public static class EcoWorkFx
 
     public static void SplashAt(Vector3 at, int count = 14)
     {
+        EcoSound.Play("water.splash", at, Mathf.Clamp(count / 16f, 0.5f, 1f));
         EcoLitterToss.Burst(at, Splash, count, 1.4f, 0.16f, 0.4f);
         for (int i = 0; i < count / 2; i++)
             EcoLitterToss.Puff(at, new Vector3(UnityEngine.Random.Range(-0.6f, 0.6f), UnityEngine.Random.Range(1.4f, 2.4f), UnityEngine.Random.Range(-0.6f, 0.6f)),
@@ -111,6 +112,7 @@ public sealed class EcoBobber : MonoBehaviour
         Part(root.transform, red, new Vector3(0f, 0.09f, 0f), new Vector3(0.16f, 0.12f, 0.16f));
         var bob = root.AddComponent<EcoBobber>();
         bob.water = water;
+        EcoSound.Play("fish.cast", from);
         EcoArcFly.Launch(root, from, () => water, 0.45f, 1.6f, bob.Land, false, 0f);
         return bob;
     }
@@ -130,6 +132,7 @@ public sealed class EcoBobber : MonoBehaviour
     {
         if (biteAt >= 0f || !landed) return;
         biteAt = age;
+        EcoSound.Play("fish.bite", water);
         EcoFloatingText.Follow(transform, Vector3.up * 0.5f, "!", EcoFloatingText.Alert, 0.9f, 52f);
         EcoLitterToss.Burst(water, EcoWorkFx.Splash, 8, 0.9f, 0.1f, 0.3f);
     }
@@ -185,6 +188,7 @@ public sealed class EcoUIPop : MonoBehaviour
         }
         if (age < 0f) basePosition = rect.anchoredPosition;
         ok = success; age = 0f;
+        EcoSound.Play(success ? "market.buy" : "market.fail");
         transform.SetAsLastSibling(); // draw over the neighbouring cards so the rising word is never hidden
         ghost.text = text ?? "";
         ghost.gameObject.SetActive(!string.IsNullOrEmpty(text));

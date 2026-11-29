@@ -119,6 +119,7 @@ public sealed class EnemyEcoTarget
     {
         if (!IsAlive || !EcoRegion.Finite(damage) || damage < 0) return false;
         damage = Mathf.Min(damage, 25);
+        if (Component is EcoStructure) EcoSound.Play("build.hit", Component.transform.position);
         if (EcoRaids.Active) EcoRaids.Report(Component, true);
         if (species == EnemyBrain.Species.Smoke && Component is EcoPowerNode solar && solar.kind == EcoPowerNode.Kind.Solar)
         { solar.ApplySmoke(); return true; }

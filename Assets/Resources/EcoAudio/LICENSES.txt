@@ -1,0 +1,11 @@
+Sound recordings used by EcoQuest. All third-party files are CC0 1.0 (public domain).
+Files were trimmed, level-matched, made mono and re-encoded. Names were changed to the cue they play.
+
+Kenney (kenney.nl): Impact Sounds, Interface Sounds, RPG Audio, Sci-Fi Sounds, Music Jingles
+rubberduck (opengameart.org): 100 CC0 SFX, 100 CC0 SFX #2, 30 CC0 SFX Loops, 40 CC0 Water/Splash/Slime SFX,
+  75 CC0 Breaking/Falling/Hit SFX, 80 CC0 Creature SFX, 100 CC0 Metal and Wood SFX
+TinyWorlds (opengameart.org): Different steps on wood, stone, leaves, gravel and mud
+Maximiliano Stradex: Ambient 1, Ambient 2, Theme 1 (music.*)
+Fetched from github.com/Legerdo/open-game-sfx-index and github.com/lavenderdotpet/CC0-Public-Domain-Sounds, which
+state the licence; the original pages were not checked.
+Made for EcoQuest: amb.wind, amb.fire, amb.cricket, world.bird, world.frog, player.low, music.threat, music.finale

@@ -47,10 +47,16 @@ public static class EcoTheme
         return rect;
     }
 
+    // Every IMGUI button of the game, so each of them clicks.
+    public static bool Press(Rect rect, string text) => Clicked(GUI.Button(rect, text));
+    public static bool Press(Rect rect, string text, GUIStyle style) => Clicked(GUI.Button(rect, text, style));
+    public static bool Press(Rect rect, GUIContent content, GUIStyle style) => Clicked(GUI.Button(rect, content, style));
+    private static bool Clicked(bool pressed) { if (pressed) EcoSound.Play("ui.click"); return pressed; }
+
     public static bool CloseButton(Rect window)
     {
         var rect = new Rect(window.xMax - 66f, window.y + 30f, 30f, 30f);
-        bool close = GUI.Button(rect, GUIContent.none, Button);
+        bool close = EcoTheme.Press(rect, GUIContent.none, Button);
         Icon(new Rect(rect.x + 4f, rect.y + 4f, 22f, 22f), "ui_close");
         return close;
     }
@@ -104,7 +110,7 @@ public static class EcoTheme
         Init();
         style = style ?? button;
         // Padding the label with spaces let centred text slide under the icon on narrow buttons; keep them in separate lanes.
-        bool pressed = GUI.Button(rect, GUIContent.none, style);
+        bool pressed = EcoTheme.Press(rect, GUIContent.none, style);
         float s = Mathf.Min(23f, rect.height - 10f);
         Icon(new Rect(rect.x + 12f, rect.y + (rect.height - s) * .5f, s, s), icon);
         if (iconButtonLabel == null || iconButtonSource != style)

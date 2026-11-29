@@ -149,6 +149,7 @@ public sealed class EnemyBrain : MonoBehaviour
             else
             {
                 State = Behaviour.Chase;
+                if (!chasingPlayer) EcoSound.Play(EcoSoundscape.Creature(species, "alert"), Eye);
                 chasingPlayer = true; ecologyTarget = null;
                 Vector3 toPlayer = Flat((visible ? player.transform.position : lastKnownPosition) - transform.position);
                 Face(toPlayer);
@@ -240,6 +241,7 @@ public sealed class EnemyBrain : MonoBehaviour
         State = Behaviour.Attack; attackStarted = Time.time; delivered = false;
         nextAttack = Time.time + attackDuration + cooldown;
         if (animator != null) animator.SetTrigger(Attack);
+        if (GetComponent<EcoFinaleActor>() != null) EcoSound.Play("boss.roar", Eye);
     }
     private bool CanSeePlayer() => CanSee(player);
     private bool CanSee(PlayerVitals target)
@@ -258,6 +260,7 @@ public sealed class EnemyBrain : MonoBehaviour
     }
     private void DeliverAttack(Vector3 aim, EnemyEcoTarget target, PlayerVitals playerTarget)
     {
+        EcoSound.Play(EcoSoundscape.Creature(species, "attack"), Eye);
         if (Ranged)
         {
             Vector3 direction = (aim - Eye).normalized;
@@ -302,6 +305,7 @@ public sealed class EnemyBrain : MonoBehaviour
     {
         if (species != Species.Tin || State == Behaviour.Dead || !EcoRegion.Valid(seconds)) return;
         stunnedUntil = Mathf.Max(stunnedUntil, Time.time + Mathf.Min(seconds, 5));
+        if (!animationPausedByStun) EcoSound.Play("enemy.stun", transform.position);
         State = Behaviour.Stunned; delivered = true; nextAttack = Mathf.Max(nextAttack, stunnedUntil + 0.4f);
         animationPausedByStun = true;
         if (animator != null) { animator.ResetTrigger(Attack); animator.speed = 0; }
@@ -326,6 +330,7 @@ public sealed class EnemyBrain : MonoBehaviour
         if (whole <= 0) return;
         nextDamageNumber = Time.time + 0.28f;
         shownDamage = 0f;
+        EcoSound.Play(EcoSoundscape.Creature(species, "hurt"), transform.position);
         Vector3 top = motor != null ? motor.bounds.center + Vector3.up * (motor.bounds.extents.y + 0.35f) : transform.position + Vector3.up * 1.8f;
         EcoFloatingText.Show(top + Random.insideUnitSphere * 0.25f, "−" + whole, new Color32(255, 150, 90, 255), 0.8f, 0.7f, 26f);
         // A few sparks off the body in the creature's colour.
@@ -343,6 +348,7 @@ public sealed class EnemyBrain : MonoBehaviour
     {
         if (State == Behaviour.Dead) return;
         defeatCentre = motor.bounds.center;
+        EcoSound.Play(EcoSoundscape.Creature(species, "die"), defeatCentre);
         State = Behaviour.Dead; motor.enabled = false;
         // A defeat puff: a ring on the ground and a burst off the body.
         Vector3 at = defeatCentre;

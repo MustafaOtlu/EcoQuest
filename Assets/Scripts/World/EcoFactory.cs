@@ -29,6 +29,7 @@ public sealed class EcoFactory : MonoBehaviour
         if (filtered) { player.ShowFeedback("Bu fabrikada filtre zaten takılı."); return false; }
         if (!player.UseAirFilter(true)) { player.ShowFeedback("Marketten büyük hava filtresi alman gerekiyor."); return false; }
         filtered = true; RefreshVisual(keepSmoke: true);
+        EcoSound.Play("build.filter", transform.position);
         // Feedback (GDD v5 §21): the filter snaps into its frame and the stack lets out one clean white puff; the
         // dark smoke already in the air drifts away, so the plume turns from grey to white.
         var frame = filterVisual != null ? filterVisual.transform.position : (hit != null ? hit.bounds.center + Vector3.up * hit.bounds.extents.y : transform.position + Vector3.up * 3f);
@@ -47,6 +48,7 @@ public sealed class EcoFactory : MonoBehaviour
         var node = GetComponent<EcoPowerNode>(); if (node == null) node = gameObject.AddComponent<EcoPowerNode>();
         node.kind = EcoPowerNode.Kind.Consumer; node.requestedPower = 2;
         RefreshVisual(keepSmoke: true);
+        EcoSound.Play("build.upgrade", transform.position);
         var body = GetComponentInChildren<Collider>();
         Vector3 at = body != null ? body.bounds.center : transform.position + Vector3.up;
         EcoLitterToss.Burst(new Vector3(at.x, transform.position.y + 0.1f, at.z), EcoWorkFx.Clean, 24, 3f, 0.25f, 0.6f);

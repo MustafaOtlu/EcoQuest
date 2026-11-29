@@ -21,6 +21,7 @@ public sealed class EcoSaveBadge : MonoBehaviour
     public static void Show(string text)
     {
         if (current == null) current = Create();
+        EcoSound.Play("ui.save");
         current.label.text = text;
         // A save during the fade-out brings it back up without a second pop.
         current.age = current.age >= 0f && current.age < FadeIn + Hold + FadeOut ? Mathf.Min(current.age, FadeIn) : 0f;

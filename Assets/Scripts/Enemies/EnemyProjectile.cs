@@ -43,6 +43,7 @@ public sealed class EnemyProjectile : MonoBehaviour
             var player = nearest.Value.collider.GetComponentInParent<PlayerVitals>();
             if (player != null && player.isActiveAndEnabled) player.ReceiveHit(species == EnemyBrain.Species.Smoke ? 0 : damage, slow, species == EnemyBrain.Species.Smoke ? 2.5f : 0);
             else if (species.HasValue) EnemyEcoTarget.From(nearest.Value.collider, species.Value)?.ApplyImpact(species.Value, damage);
+            EcoSound.Play(EcoSoundscape.Impact(shot), nearest.Value.point);
             WeaponProjectileVisual.Contact(nearest.Value, transform.position, velocity, shot, player != null, transform.parent);
             Destroy(gameObject); return;
         }

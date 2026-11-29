@@ -524,6 +524,7 @@ public sealed class EcoRun : MonoBehaviour
         LogRun(result);
         EcoPlaytestLog.Objective("Run bitti: " + result + " · not " + State.grade + " · puan " + State.score + " · +" + credits + " kredi");
         RunEnded?.Invoke();
+        EcoSound.Play(success ? "event.win" : "event.lose");
         ui.ShowResult();
         EcoWorldSave.Current?.RequestAutosave();
     }

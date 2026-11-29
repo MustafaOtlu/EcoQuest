@@ -174,7 +174,7 @@ public sealed class EcoRunUI : MonoBehaviour
                 bool locked = i == 2 && !EcoMeta.Has("crisis_mode");
                 GUI.enabled = !locked;
                 var style = (int)s.difficulty == i ? EcoTheme.PrimaryButton : EcoTheme.Button;
-                if (GUI.Button(new Rect(right + i * (pill + 8f), gy, pill, 34f), EcoScenario.DifficultyNames[i] + (locked ? " · kilitli" : ""), style))
+                if (EcoTheme.Press(new Rect(right + i * (pill + 8f), gy, pill, 34f), EcoScenario.DifficultyNames[i] + (locked ? " · kilitli" : ""), style))
                     run.SetPendingDifficulty((EcoDifficulty)i);
                 GUI.enabled = true;
             }
@@ -188,8 +188,8 @@ public sealed class EcoRunUI : MonoBehaviour
 
         // Footer.
         float bw = 200f;
-        if (!s.training && GUI.Button(new Rect(x, footer, bw, 42f), "Başka vadi", EcoTheme.Button)) run.RerollPending();
-        if (EcoTitleMenu.Active && GUI.Button(new Rect(x + (s.training ? 0f : bw + 12f), footer, 140f, 42f), "Geri", EcoTheme.Button)) Close();
+        if (!s.training && EcoTheme.Press(new Rect(x, footer, bw, 42f), "Başka vadi", EcoTheme.Button)) run.RerollPending();
+        if (EcoTitleMenu.Active && EcoTheme.Press(new Rect(x + (s.training ? 0f : bw + 12f), footer, 140f, 42f), "Geri", EcoTheme.Button)) Close();
         if (EcoTheme.IconButton(new Rect(r.xMax - 36f - 220f, footer, 220f, 42f), "Vadiye in", "player", EcoTheme.PrimaryButton))
         { Close(); run.BeginPending(); }
     }
@@ -234,14 +234,14 @@ public sealed class EcoRunUI : MonoBehaviour
                 if (nh > 0f) GUI.Label(new Rect(box.x + 12f, box.y + 42f + th, cw - 24f, nh), needs, tag);
                 GUI.enabled = !owned && open && profile.credits >= unlock.cost;
                 string label = owned ? "Açık" : unlock.cost + " kredi";
-                if (GUI.Button(new Rect(box.x + 12f, box.yMax - 36f, cw - 24f, 28f), label, owned ? EcoTheme.Button : EcoTheme.PrimaryButton)) EcoMeta.Buy(unlock.id);
+                if (EcoTheme.Press(new Rect(box.x + 12f, box.yMax - 36f, cw - 24f, 28f), label, owned ? EcoTheme.Button : EcoTheme.PrimaryButton)) EcoMeta.Buy(unlock.id);
                 GUI.enabled = true;
                 cy += h + 8f;
             }
         }
         if (profile.runs > 0 && profile.history.Count > 0)
             GUI.Label(new Rect(x, r.yMax - 64f, w - 260f, 44f), "Son run: " + profile.history[profile.history.Count - 1] + " · toplam " + profile.runs + " run, " + profile.wins + " başarı", small);
-        if (GUI.Button(new Rect(r.xMax - 32f - 220f, r.yMax - 62f, 220f, 42f), "Geri", EcoTheme.PrimaryButton)) { Current = unlocksReturn; scroll = Vector2.zero; }
+        if (EcoTheme.Press(new Rect(r.xMax - 32f - 220f, r.yMax - 62f, 220f, 42f), "Geri", EcoTheme.PrimaryButton)) { Current = unlocksReturn; scroll = Vector2.zero; }
     }
 
     private void DrawCards()
@@ -275,7 +275,7 @@ public sealed class EcoRunUI : MonoBehaviour
             }
             string note = (card.strong ? "GÜÇLÜ · BEDELLİ" : "") + (card.strong && !card.repeatable ? " · " : "") + (card.repeatable ? "" : "bir kez alınır");
             if (note.Length > 0) GUI.Label(new Rect(box.x + 12f, box.yMax - 82f, cw - 24f, 20f), note, tag);
-            if (GUI.Button(new Rect(box.x + 14f, box.yMax - 54f, cw - 28f, 40f), "Seç", EcoTheme.PrimaryButton))
+            if (EcoTheme.Press(new Rect(box.x + 14f, box.yMax - 54f, cw - 28f, 40f), "Seç", EcoTheme.PrimaryButton))
             {
                 if (run.ChooseCard(card.id))
                 {
@@ -291,7 +291,7 @@ public sealed class EcoRunUI : MonoBehaviour
         if (reroll)
         {
             GUI.enabled = run.CanReroll;
-            if (GUI.Button(new Rect(r.xMax - 36f - 210f, r.yMax - 78f, 210f, 40f), run.CanReroll ? "Kartları yenile" : "Bugün yenilendi", EcoTheme.Button)) run.RerollCards();
+            if (EcoTheme.Press(new Rect(r.xMax - 36f - 210f, r.yMax - 78f, 210f, 40f), run.CanReroll ? "Kartları yenile" : "Bugün yenilendi", EcoTheme.Button)) run.RerollCards();
             GUI.enabled = true;
         }
     }
@@ -306,7 +306,7 @@ public sealed class EcoRunUI : MonoBehaviour
         GUI.Label(new Rect(x, y, w, h), crisis.text, EcoTheme.Body);
         y += h + 12f;
         GUI.Label(new Rect(x, y, w, 50f), "Sonuç: " + run.LastCrisisResult, EcoTheme.Subtitle);
-        if (GUI.Button(new Rect(r.xMax - 40f - 180f, r.yMax - 62f, 180f, 42f), "Anladım", EcoTheme.PrimaryButton)) Close();
+        if (EcoTheme.Press(new Rect(r.xMax - 40f - 180f, r.yMax - 62f, 180f, 42f), "Anladım", EcoTheme.PrimaryButton)) Close();
     }
 
     private void DrawResult()
@@ -353,7 +353,7 @@ public sealed class EcoRunUI : MonoBehaviour
             var scene = UnityEngine.SceneManagement.SceneManager.GetActiveScene();
             UnityEngine.SceneManagement.SceneManager.LoadScene(scene.buildIndex);
         }
-        if (GUI.Button(new Rect(r.xMax - 40f - 220f - 230f, footer, 220f, 42f), "Vadide kal", EcoTheme.Button)) Close();
+        if (EcoTheme.Press(new Rect(r.xMax - 40f - 220f - 230f, footer, 220f, 42f), "Vadide kal", EcoTheme.Button)) Close();
         if (EcoTheme.IconButton(new Rect(x, footer, 220f, 42f), "Açılım ağacı", "ui_skills")) { unlocksReturn = View.Result; Current = View.Unlocks; scroll = Vector2.zero; }
     }
 
@@ -445,7 +445,7 @@ public sealed class EcoRunUI : MonoBehaviour
             GUI.Label(new Rect(rect.x + 34f, y + 2f, width - 46f, rowH), "Kriz: " + crisis.title, new GUIStyle(small) { fontStyle = FontStyle.Bold, wordWrap = false });
         }
         if (Event.current.type == EventType.Repaint) ChipBottomPixels = rect.yMax * pixels;
-        if (GUI.Button(rect, GUIContent.none, GUIStyle.none)) ShowGoals();
+        if (EcoTheme.Press(rect, GUIContent.none, GUIStyle.none)) ShowGoals();
     }
 
     private EcoCrisis.Crisis TonightsCrisis()

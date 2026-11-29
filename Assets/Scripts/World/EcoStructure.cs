@@ -58,7 +58,9 @@ public sealed class EcoStructure : MonoBehaviour
     public void ReceiveDamage(float amount)
     {
         if (amount <= 0 || float.IsNaN(amount) || float.IsInfinity(amount)) return;
+        bool worked = integrity > 0f;
         integrity = Mathf.Max(0, integrity - amount);
+        if (worked && integrity <= 0f) { EcoSound.Play("build.broken", transform.position); EcoSound.Duck(0.5f, 1.2f); }
         if (power != null) power.condition = integrity / 100f;
     }
     /// <summary>GDD §9: missing integrity × 25 % of the base materials, rounded up; the run's difficulty scales it.</summary>
@@ -127,6 +129,7 @@ public sealed class EcoStructure : MonoBehaviour
         RepairCost(out int metal, out int plastic);
         if (!owner.TrySpendMaterials(metal, plastic)) { owner.ShowFeedback("Tamir için " + metal + " metal ve " + plastic + " plastik gerekiyor."); return false; }
         integrity = 100;
+        EcoSound.Play("build.repair", transform.position);
         EcoWorkFx.Sparkle(transform.position + Vector3.up * 1.6f, EcoWorkFx.Gold, 18);
         EcoFloatingText.Show(transform.position + Vector3.up * 2.6f, "TAMİR EDİLDİ", EcoWorkFx.Clean, 2f, 1f, 36f);
         if (power != null) power.condition = 1;
@@ -155,6 +158,7 @@ public sealed class EcoStructure : MonoBehaviour
         if (!owner.TrySpendMaterials(entry.Metal * tier, entry.Plastic * tier)) { owner.ShowFeedback("Geliştirme malzemesi yetersiz."); return false; }
         tier++;
         ApplyTierScale(tier - 1, tier);
+        EcoSound.Play("build.upgrade", transform.position);
         owner.ShowFeedback(entry.Name + " kademe " + tier + " oldu • kapasite ×" + TierScale(tier).ToString("0.#") + "."); return true;
     }
     public bool Dismantle(PlayerWeaponSystem owner)

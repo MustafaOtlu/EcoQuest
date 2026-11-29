@@ -224,6 +224,7 @@ public sealed class PlayerWeaponSystem : MonoBehaviour
         clog += seconds * 0.1f;
         if (clog < 1f) return;
         clog = 0f; flushing = false; jamUntil = Time.time + JamSeconds; Notify(JamMessage);
+        EcoSound.Play("tool.jam");
     }
     [SerializeField] private string sessionKey = "EcoQuest.Session";
 
@@ -291,6 +292,7 @@ public sealed class PlayerWeaponSystem : MonoBehaviour
     /// putting a tool away leaves a puff.</summary>
     private void ToolSwitchFx(Transform model)
     {
+        EcoSound.Play(model != null ? "tool.select" : "tool.holster");
         Vector3 hand = holder != null ? holder.transform.position : transform.position + Vector3.up * 1.1f;
         if (model != null && model.gameObject.activeInHierarchy) EcoPopIn.On(model.gameObject);
         EcoLitterToss.Burst(hand, model != null ? new Color(1f, 1f, 0.92f, 0.9f) : new Color(0.9f, 0.9f, 0.9f, 0.6f), model != null ? 10 : 6, 0.9f, 0.07f, 0.25f);
@@ -303,6 +305,7 @@ public sealed class PlayerWeaponSystem : MonoBehaviour
         CancelAutomaticCombat();
         if (Selected == Tool.Vacuum) Mode = (VacuumMode)(((int)Mode + 1) % 3);
         if (Selected == Tool.SeedGun) MetalMode = !MetalMode;
+        EcoSound.Play("tool.mode");
         ResetProcessing(); Changed?.Invoke();
     }
     private void Update()
@@ -334,7 +337,7 @@ public sealed class PlayerWeaponSystem : MonoBehaviour
                 if (!flushing || Time.time >= jamUntil)
                 {
                     clog = 0; flushing = true; jamUntil = Time.time < jamUntil ? Mathf.Min(jamUntil, Time.time + FlushSeconds) : Time.time + FlushSeconds;
-                    Water = Mathf.Max(0, Water - 2f); Notify(FlushMessage);
+                    Water = Mathf.Max(0, Water - 2f); Notify(FlushMessage); EcoSound.Play("tool.flush");
                 }
             }
             if (EcoKeys.Pressed(EcoKeys.Action.Rotate) && Selected == Tool.Recycler)
@@ -378,7 +381,7 @@ public sealed class PlayerWeaponSystem : MonoBehaviour
         {
             if (flashlight != null)
             {
-                flashlight.Toggle();
+                flashlight.Toggle(); EcoSound.Play("tool.light");
                 if (flashlight.SwitchedOn && Energy <= 0f) Notify("Fener için elektrik yetersiz. Şarj istasyonuna bağlan.");
                 Changed?.Invoke();
             }
@@ -543,7 +546,7 @@ public sealed class PlayerWeaponSystem : MonoBehaviour
             int recoveredMetal = Mathf.Max(0, resource.metal), recoveredPlastic = Mathf.Max(0, resource.plastic), recoveredOrganic = Mathf.Max(0, resource.organic);
             Pulse(WeaponVisualEffects.Burst.Pop, resource.transform.position + Vector3.up * 0.2f);
             EcoRegion.At(resource.transform.position)?.AddPollution(0, 0, -(recoveredMetal + recoveredPlastic) * 0.3f, 0);
-            if (Selected == Tool.Recycler) AddProcessedResources(recoveredMetal, recoveredPlastic, recoveredOrganic);
+            if (Selected == Tool.Recycler) { AddProcessedResources(recoveredMetal, recoveredPlastic, recoveredOrganic); EcoSound.Play("tool.recycled"); }
             else { CollectedMetalScrap += recoveredMetal; CollectedPlasticScrap += recoveredPlastic; CollectedOrganicWaste += recoveredOrganic; }
             Notify(Selected == Tool.Recycler
                 ? "Geri dönüştürüldü • +" + recoveredMetal + " metal • +" + recoveredPlastic + " plastik • " + recoveredOrganic + " organik"
@@ -681,7 +684,7 @@ public sealed class PlayerWeaponSystem : MonoBehaviour
         if (total <= 0) { Notify(Energy < unitCost ? "Elektrik yetersiz. Şarj istasyonuna bağlan." : "İşlenecek ham atık yok."); return; }
         StopCharging();
         Energy -= total * unitCost; CollectedMetalScrap -= metal; CollectedPlasticScrap -= plastic; CollectedOrganicWaste -= organic;
-        int reward = AddProcessedResources(metal, plastic, organic);
+        int reward = AddProcessedResources(metal, plastic, organic); EcoSound.Play("tool.recycled");
         Notify(total + " atık işlendi" + (organic > 0 ? " • Organik birikim " + ProcessedOrganicRemainder + "/3" : ""));
         Changed?.Invoke();
     }
@@ -795,6 +798,7 @@ public sealed class PlayerWeaponSystem : MonoBehaviour
     {
         if (enemy == null) return;
         DamageEnemy(enemy, enemy.species == EnemyBrain.Species.Tin ? 45f : 8f);
+        EcoSound.Play(enemy.species == EnemyBrain.Species.Tin ? "hit.tin" : "hit.iron", enemy.transform.position);
         enemy.StunFromMetal();
         enemy.ApplyKnockback(enemy.transform.position - owner.position, 1.15f);
         Notify(enemy.IsStunned ? "Teneke sersemledi • Yaklaş ve " + EcoKeys.Tag(EcoKeys.Action.Interact) + " ile küçük filtre tak" : "İsabet • " + enemy.DisplayName + " savruldu");
@@ -959,6 +963,7 @@ public sealed class PlayerWeaponSystem : MonoBehaviour
                 || (tree && nearby.GetComponentInParent<EcoStructure>() != null)) { Notify("Bitkiler ve yapılar arasında biraz boşluk bırak."); return false; }
         var planted = PlantedSeed.Create(hit.point + Vector3.up * 0.01f, kind);
         if (planted == null) return false;
+        EcoSound.Play("plant.sow", hit.point);
         Notify("Tohum ekildi. Yanına git, " + EcoKeys.Tag(EcoKeys.Action.Interact) + " ile sula.");
         EcoDiscoveries.NotifyPlanting(planted); // may grant a field milestone; its message must not be overwritten
         return true;
@@ -1059,7 +1064,7 @@ public sealed class PlayerWeaponSystem : MonoBehaviour
         if (Compost <= 0 || Energy < 2f || !Aim(3f, out var hit)) return false;
         var plant = hit.collider.GetComponentInParent<PlantedSeed>();
         if (plant == null || !plant.Fertilize()) return false;
-        StopCharging(); Compost--; Energy -= 2f; Notify("Organik gübre: büyüme desteği ve 120 saniye böcek koruması."); Changed?.Invoke(); return true;
+        StopCharging(); Compost--; Energy -= 2f; EcoSound.Play("plant.fertilize", hit.point); Notify("Organik gübre: büyüme desteği ve 120 saniye böcek koruması."); Changed?.Invoke(); return true;
     }
     /// <summary>Where the last <see cref="ContextHint"/> is about: the top of the thing (GDD v5 §21, "Geri bildirim 12":
     /// the hint is drawn there in the world). False when the hint has no place (it then stays in the HUD panel).</summary>
@@ -1134,6 +1139,7 @@ public sealed class PlayerWeaponSystem : MonoBehaviour
     // line ("Çocuk: …") gets half again as long, so dialogue no longer vanishes mid-sentence.
     private void Notify(string text)
     {
+        if (text.IndexOf("yetersiz", StringComparison.Ordinal) >= 0 || text.StartsWith("Su bitti") || text.StartsWith("Demir top bitti") || text.StartsWith("Tohum bitti")) EcoSound.Play("tool.empty");
         float seconds = Mathf.Clamp(text.Length / 14f, 3f, 9f);
         if (text.StartsWith("Çocuk")) seconds = Mathf.Min(12f, seconds * 1.5f);
         jamShown = Time.time < jamUntil && (text == JamMessage || text == FlushMessage);

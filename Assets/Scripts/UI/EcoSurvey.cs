@@ -66,15 +66,15 @@ public sealed class EcoSurvey : MonoBehaviour
             {
                 bool on = answers[q] == o; var prev = GUI.color; if (on) GUI.color = EcoSettings.Good;
                 // Two-line answers need the taller 54 px wood; at 46 px they ran into the frame.
-                if (GUI.Button(new Rect(x + o * (w / 3f), y + q * 90f + 28f, w / 3f - 6f, 54f), Options[q][o], option)) answers[q] = o;
+                if (EcoTheme.Press(new Rect(x + o * (w / 3f), y + q * 90f + 28f, w / 3f - 6f, 54f), Options[q][o], option)) answers[q] = o;
                 GUI.color = prev;
             }
         }
         bool complete = Array.TrueForAll(answers, a => a >= 0);
         GUI.enabled = complete;
-        if (GUI.Button(new Rect(x, r.yMax - 64f, w * 0.5f - 6f, 40f), "Gönder", EcoTheme.Button)) { Save(); Close(); }
+        if (EcoTheme.Press(new Rect(x, r.yMax - 64f, w * 0.5f - 6f, 40f), "Gönder", EcoTheme.Button)) { Save(); Close(); }
         GUI.enabled = true;
-        if (GUI.Button(new Rect(x + w * 0.5f + 6f, r.yMax - 64f, w * 0.5f - 6f, 40f), "Şimdi değil", EcoTheme.Button)) Close();
+        if (EcoTheme.Press(new Rect(x + w * 0.5f + 6f, r.yMax - 64f, w * 0.5f - 6f, 40f), "Şimdi değil", EcoTheme.Button)) Close();
         EcoTheme.End();
     }
 

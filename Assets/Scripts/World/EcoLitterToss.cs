@@ -61,6 +61,7 @@ public sealed class EcoLitterToss : MonoBehaviour
     private void Land()
     {
         landed = true;
+        EcoSound.Play(metal ? "litter.metal" : "litter.plastic", to);
         Burst(to, Dust, 10, 0.9f, 0.12f, 0.45f);
     }
 

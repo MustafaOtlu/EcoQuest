@@ -17,7 +17,9 @@ public sealed class EcoAudio : MonoBehaviour
     private const string MusicKey = "EcoQuest.vol.music", AmbientKey = "EcoQuest.vol.ambient", EffectsKey = "EcoQuest.vol.sfx", InterfaceKey = "EcoQuest.vol.ui";
     private AudioSource musicDark, musicBright;
 
-    private AudioSource wind, water, rain, hum;
+    private AudioSource musicTitle, musicThreat, musicFinale;
+    private AudioSource wind, water, rain, hum, cricket;
+    private float threat, nextThreat, nextFrog;
     private PlayerController player;
     private PlayerVitals vitals;
     private PlayerWeaponSystem weapons;
@@ -47,23 +49,14 @@ public sealed class EcoAudio : MonoBehaviour
     private void Awake()
     {
         LoadSettings();
-        RegisterCues();
-        musicDark = Loop(Pad(new[] { 110f, 130.8f, 164.8f }, 8f), 0f);      // A minor: a damaged world
-        musicBright = Loop(Pad(new[] { 130.8f, 164.8f, 196f, 246.9f }, 8f), 0f); // C major 7: a recovering world
-        wind = Loop(Noise(2.5f, 0.06f, 0.9f), 0f);
-        water = Loop(Noise(2.5f, 0.25f, 0.6f), 0f);
-        rain = Loop(Noise(2.5f, 0.7f, 0.5f), 0f);
+        musicDark = Music("music.dark") ?? Loop(Pad(new[] { 110f, 130.8f, 164.8f }, 8f), 0f);      // a damaged world
+        musicBright = Music("music.bright") ?? Loop(Pad(new[] { 130.8f, 164.8f, 196f, 246.9f }, 8f), 0f); // a recovering world
+        musicTitle = Music("music.title"); musicThreat = Music("music.threat"); musicFinale = Music("music.finale");
+        wind = Ambience("amb.wind") ?? Loop(Noise(2.5f, 0.06f, 0.9f), 0f);
+        water = Ambience("amb.water") ?? Loop(Noise(2.5f, 0.25f, 0.6f), 0f);
+        rain = Ambience("amb.rain") ?? Loop(Noise(2.5f, 0.7f, 0.5f), 0f);
+        cricket = Ambience("amb.cricket");
         hum = Loop(Hum(2f), 0f);
-    }
-
-    // Generated stand-ins; a recording put in Resources/EcoAudio/<cue>/ replaces them without a code change.
-    private static void RegisterCues()
-    {
-        EcoSound.Register("world.bird", new EcoSound.Cue { bus = EcoSound.Bus.Ambient, volume = 0.25f, priority = 0, fallback = () => Chirp(2600f, 3600f, 0.12f), pitchSpread = 0.2f });
-        EcoSound.Register("player.hurt", new EcoSound.Cue { volume = 0.6f, minGap = 0.15f, maxVoices = 2, priority = 3, fallback = () => Thump(0.18f, 140f) });
-        EcoSound.Register("event.done", new EcoSound.Cue { volume = 0.7f, maxVoices = 1, pitchSpread = 0f, priority = 4, fallback = () => Chime(new[] { 523f, 659f, 784f }, 1.1f) });
-        EcoSound.Register("event.alarm", new EcoSound.Cue { volume = 0.8f, maxVoices = 1, pitchSpread = 0f, priority = 5, fallback = () => Chime(new[] { 196f, 147f }, 1.3f) });
-        EcoSound.Register("ui.notice", new EcoSound.Cue { bus = EcoSound.Bus.Interface, volume = 0.18f, minGap = 0.25f, maxVoices = 1, pitchSpread = 0.02f, fallback = () => Chirp(1400f, 1700f, 0.05f) });
     }
 
     private static void Apply() { AudioListener.volume = MuteFlag ? 0f : MasterVolume; }
@@ -100,15 +93,43 @@ public sealed class EcoAudio : MonoBehaviour
             foreach (var r in FindObjectsByType<EcoRegion>(FindObjectsSortMode.None)) { sum += (r.airPollution + r.waterPollution) * 0.5f; count++; }
             health = count > 0 ? 1f - Mathf.Clamp01(sum / count / 60f) : 0.5f;
         }
-        Fade(musicDark, 0.16f * m * (1f - health), k);
-        Fade(musicBright, 0.16f * m * health, k);
+        bool titleOpen = EcoTitleMenu.Active;
+        var fight = EcoFinale.Current;
+        bool finaleOn = fight != null && fight.Fighting;
+        if (Time.unscaledTime >= nextThreat)
+        {
+            nextThreat = Time.unscaledTime + 0.5f; threat = finaleOn ? 1f : 0f;
+            if (player != null && !finaleOn)
+                foreach (var e in EnemyBrain.Active)
+                    if (e != null && (e.State == EnemyBrain.Behaviour.Chase || e.State == EnemyBrain.Behaviour.Attack)
+                        && (e.transform.position - player.transform.position).sqrMagnitude < 16f * 16f) { threat = 0.7f; break; }
+        }
+        float calm = titleOpen ? 0f : finaleOn ? 0.25f : threat > 0f ? 0.55f : 1f;
+        // The two pieces cross over only around the middle, so they are seldom heard on top of each other.
+        float bright = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.35f, 0.65f, health));
+        Fade(musicDark, 0.34f * m * (1f - bright) * calm, k * 0.5f);
+        Fade(musicBright, 0.34f * m * bright * calm, k * 0.5f);
+        Fade(musicTitle, titleOpen ? 0.42f * MusicVolume : 0f, k);
+        Fade(musicThreat, titleOpen || paused ? 0f : 0.34f * m * threat, k * 0.6f);
+        // The finale builds with its three foci: drum, pulse, faster pulse.
+        Fade(musicFinale, finaleOn && !paused && fight.Phase >= 1 ? 0.26f * m : 0f, k * 0.6f);
+        if (musicFinale != null) musicFinale.pitch = finaleOn && fight.Phase >= 2 ? 1.18f : 1f;
 
         // Birds sing only in daylight, in green and clean places - the audible reward for restoring an area.
         if (Time.time >= nextChirp)
         {
             nextChirp = Time.time + Random.Range(1.5f, 5f);
             float chance = day * green * (1f - air) * (clock != null ? 1f - clock.RainIntensity : 1f);
-            if (Random.value < chance) EcoSound.Play("world.bird");
+            if (Random.value < chance && player != null) EcoSound.Play("world.bird", Around(6f, 15f));
+        }
+
+        bool night = clock != null && !EcoWorldClock.IsDaylight(clock.hour);
+        Fade(cricket, night ? 0.09f * green * (1f - air) * a : 0f, k);
+        // Frogs come back to a lake once its water is clean.
+        if (Time.time >= nextFrog)
+        {
+            nextFrog = Time.time + Random.Range(1.2f, 4f);
+            if (lake && player != null && Random.value < (night ? 1f : 0.35f) * Mathf.Clamp01(1f - region.waterPollution / 40f)) EcoSound.Play("world.frog", Around(5f, 14f));
         }
 
         if (vitals != null)
@@ -120,20 +141,33 @@ public sealed class EcoAudio : MonoBehaviour
         if (projects != null)
         {
             int done = projects.CompletedCount;
-            if (lastCompleted >= 0 && done > lastCompleted) EcoSound.Play("event.done");
+            if (lastCompleted >= 0 && done > lastCompleted && EcoTransformationMoment.Current == null) EcoSound.Play("event.done");
             lastCompleted = done;
         }
         var finale = FindFirstObjectByType<EcoFinale>();
         if (finale != null)
         {
             if (finale.Fighting && !bossSeen) { bossSeen = true; EcoSound.Play("event.alarm"); EcoSound.Duck(); }
-            if (!finale.Fighting) { if (bossSeen && finale.Won) EcoSound.Play("event.done", 1.3f); bossSeen = false; }
+            if (!finale.Fighting) { if (bossSeen && finale.Won) EcoSound.Play("event.win"); bossSeen = false; }
         }
         if (weapons != null && weapons.Feedback != null && weapons.Feedback != lastFeedback && Time.time < weapons.FeedbackUntil)
-        { lastFeedback = weapons.Feedback; EcoSound.Play("ui.notice"); }
+        { if (!Chatter(weapons.Feedback) && !Chatter(lastFeedback)) EcoSound.Play("ui.notice"); lastFeedback = weapons.Feedback; }
     }
 
-    private static void Fade(AudioSource source, float target, float k) { source.volume = Mathf.MoveTowards(source.volume, target, k * 0.3f); }
+    // Lines that count (damage, seconds, work in progress) change constantly and must not tick.
+    private static bool Chatter(string text) => text.StartsWith("İsabet") || text.StartsWith("Araç tıkandı") || text.StartsWith("Kirli su hattı");
+
+    private Vector3 Around(float near, float far)
+    {
+        var d = Random.insideUnitCircle.normalized * Random.Range(near, far);
+        return player.transform.position + new Vector3(d.x, 3f, d.y);
+    }
+
+    private static AudioClip Recording(string cue) { var all = Resources.LoadAll<AudioClip>("EcoAudio/" + cue); return all.Length > 0 ? all[0] : null; }
+    private AudioSource Ambience(string cue) { var clip = Recording(cue); return clip != null ? Loop(clip, 0f) : null; }
+    private AudioSource Music(string cue) { var source = Ambience(cue); if (source != null) source.priority = 0; return source; }
+
+    private static void Fade(AudioSource source, float target, float k) { if (source != null) source.volume = Mathf.MoveTowards(source.volume, target, k * 0.3f); }
 
     // ------------------------------------------------------------------ synthesis
 
@@ -246,7 +280,7 @@ public sealed class EcoAudio : MonoBehaviour
                 else { InterfaceVolume = v; SaveBus(InterfaceKey, v); }
             }
         }
-        bool mute = GUI.Button(new Rect(x, y + 176f, width, 34f), (MuteFlag ? "✓ " : "✗ ") + "Sesi kapat", EcoTheme.Button) ? !MuteFlag : MuteFlag;
+        bool mute = EcoTheme.Press(new Rect(x, y + 176f, width, 34f), (MuteFlag ? "✓ " : "✗ ") + "Sesi kapat", EcoTheme.Button) ? !MuteFlag : MuteFlag;
         if (mute != MuteFlag) { MuteFlag = mute; PlayerPrefs.SetInt(MuteKey, mute ? 1 : 0); AudioListener.volume = mute ? 0f : MasterVolume; }
         return 214f;
     }

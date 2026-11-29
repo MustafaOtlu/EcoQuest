@@ -39,7 +39,7 @@ public class PlayerController : MonoBehaviour
     private EcoIsoCamera isoCamera;
     // Feedback (GDD v5 §21, "Geri bildirim 10"): running kicks up dust at each stride, a sprint start and a hard stop
     // throw a puff, and landing after a drop rings the ground. Cosmetic only.
-    private float strideLeft, airTime, lastPlanarSpeed;
+    private float stepLeft, strideLeft, airTime, lastPlanarSpeed;
     private bool runningFx, leftFoot;
     private static readonly Color FootDust = new Color32(176, 152, 112, 210); // warm earth, reads on grass and paths
 
@@ -200,6 +200,7 @@ public class PlayerController : MonoBehaviour
         if (dt <= 0f) return;
         Vector3 feet = transform.position + Vector3.up * 0.05f;
         if (!controller.isGrounded) { airTime += dt; lastPlanarSpeed = speed; return; }
+        if (airTime > 0.35f) EcoSound.Play("foot.land", feet);
         if (airTime > 0.35f) // landed after a drop: a ring of dust
             for (int i = 0; i < 14; i++)
             {
@@ -227,6 +228,8 @@ public class PlayerController : MonoBehaviour
         }
         if (running || speed < walkSpeed * 0.5f) runningFx = running;
         lastPlanarSpeed = speed;
+        // Steps sound at any pace; the dust below is for running only.
+        if (speed > 0.6f && (stepLeft -= speed * dt) <= 0f) { stepLeft = running ? 1.5f : 1.05f; EcoSound.Play(EcoSoundscape.Step(feet), feet, running ? 1f : 0.7f); }
         if (!running) return;
         // One small puff per stride, alternating feet.
         strideLeft -= speed * dt;
@@ -404,7 +407,7 @@ public class PlayerController : MonoBehaviour
         var rect = new Rect((Screen.width - width) * 0.5f, (Screen.height - height) * 0.5f, width, height);
         GUI.Box(rect, "DURAKLATILDI");
         GUI.Label(new Rect(rect.x + 20f, rect.y + 36f, width - 40f, 24f), "Dünya durdu. Devam etmek için Esc.");
-        if (GUI.Button(new Rect(rect.x + 20f, rect.y + 66f, width - 40f, 30f), "Devam et")) SetPaused(false);
+        if (EcoTheme.Press(new Rect(rect.x + 20f, rect.y + 66f, width - 40f, 30f), "Devam et")) SetPaused(false);
     }
 
     private void OnDisable()

@@ -29,6 +29,7 @@ public sealed class EcoRecyclingFacility : MonoBehaviour
         if (!Operational) { owner.ShowFeedback("Tesis onarılmalı. Hazır ürünler teslim alındı."); return; }
         owner.TakeRawResources(Mathf.Max(0, storageCapacity - RawCount - ReadyCount), out int metal, out int plastic, out int organic);
         rawMetal += metal; rawPlastic += plastic; rawOrganic += organic;
+        if (collected + metal + plastic + organic > 0) EcoSound.Play("build.load", transform.position);
         owner.ShowFeedback(collected + " işlenmiş kaynak alındı • " + (metal + plastic + organic) + " atık tesise bırakıldı.");
     }
     public int Collect(PlayerWeaponSystem owner)

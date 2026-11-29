@@ -262,6 +262,7 @@ public sealed class EcoFinale : MonoBehaviour
     private void Balance(EcoFinaleFocus focus)
     {
         focus.Balanced = true; Phase++;
+        EcoSound.Play("finale.phase");
         RefreshFoci();
         if (Phase > 2) { Win(); return; }
         Say("Odak dengelendi! Sıradaki: " + foci[Phase].name + ".", 5f);
@@ -271,6 +272,7 @@ public sealed class EcoFinale : MonoBehaviour
 
     private void Fail(string reason)
     {
+        EcoSound.Play("event.lose");
         ClearEncounter();
         Say(reason, 9f);
     }

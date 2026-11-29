@@ -340,6 +340,7 @@ public sealed class EcoTraffic : MonoBehaviour
             forward.y = 0f;
             if (forward.sqrMagnitude > 0.0001f) m.body.rotation = Quaternion.LookRotation(forward);
             pos += m.body.forward * speed * dt;
+            if (m.car) EcoSound.Hold("car.engine", m.body.GetInstanceID(), pos, speed > 0.1f ? 1f : 0.55f, 0.8f + 0.08f * speed);
             int cell = CellAt(pos);
             if (cell >= 0 && road[cell]) pos.y = Mathf.Lerp(pos.y, ground[cell], 1f - Mathf.Exp(-10f * dt));
             m.body.position = pos;

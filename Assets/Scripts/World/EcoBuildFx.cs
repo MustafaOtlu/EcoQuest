@@ -17,6 +17,7 @@ public static class EcoBuildFx
     public static void Placed(GameObject structure, Vector2 footprint, int metal, int plastic)
     {
         if (structure == null) return;
+        EcoSound.Play("build.place", structure.transform.position);
         var rise = structure.AddComponent<EcoBuildRise>();
         rise.radius = Mathf.Max(0.6f, Mathf.Max(footprint.x, footprint.y) * 0.55f);
         Cost(structure.transform.position + Vector3.up * 2.2f, metal, plastic);
@@ -34,6 +35,7 @@ public static class EcoBuildFx
     public static void Laid(LineRenderer line, Color pulse, int metal, int plastic, Vector3 from, Vector3 to)
     {
         if (line == null) return;
+        EcoSound.Play("build.lay", Vector3.Lerp(from, to, 0.5f));
         var grow = line.gameObject.AddComponent<EcoLineGrow>();
         grow.pulse = pulse;
         Sparks(from, Spark, 10);
@@ -69,6 +71,7 @@ public static class EcoBuildFx
     public static void Dismantled(GameObject structure, Vector2 footprint, int metal, int plastic)
     {
         if (structure == null) return;
+        EcoSound.Play("build.remove", structure.transform.position);
         float radius = Mathf.Max(0.6f, Mathf.Max(footprint.x, footprint.y) * 0.55f);
         var copy = MeshCopy(structure, null, "Dismantled structure");
         copy.AddComponent<EcoBuildSink>();

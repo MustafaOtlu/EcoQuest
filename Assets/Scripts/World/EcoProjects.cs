@@ -483,7 +483,7 @@ public sealed class EcoProjects : MonoBehaviour
             {
                 EcoTheme.DrawLearningNote(card, heading, cardText);
                 var close = new Rect(card.xMax - 33f, card.y + 8f, 26f, 26f);
-                if (GUI.Button(close, GUIContent.none, GUIStyle.none)) showLearningCard = false;
+                if (EcoTheme.Press(close, GUIContent.none, GUIStyle.none)) showLearningCard = false;
                 EcoTheme.Icon(new Rect(close.x + 4f, close.y + 4f, 18f, 18f), "ui_close");
             }
             EcoTheme.End();
@@ -574,7 +574,7 @@ public sealed class EcoProjects : MonoBehaviour
             EcoTheme.Icon(new Rect(24, top + 16, 30, 30), ProjectIcons[Mathf.Clamp(i, 0, ProjectIcons.Length - 1)]);
             if (project.done) EcoTheme.Icon(new Rect(44, top + 40, 17, 17), "ui_check");
             float x = 68, textWidth = width - 90, y = top + 16;
-            if (GUI.Button(new Rect(x, y, textWidth, row.heading), project.name + " · " + project.concept, journalHeading)) SelectedIndex = i;
+            if (EcoTheme.Press(new Rect(x, y, textWidth, row.heading), project.name + " · " + project.concept, journalHeading)) SelectedIndex = i;
             y += row.heading + 6;
             GUI.Label(new Rect(x, y, textWidth, row.goal), project.goal, EcoTheme.Body); y += row.goal + 8;
             GUI.Label(new Rect(x, y, textWidth, row.status), ProjectStatus(project), EcoTheme.Muted); y += row.status + 11;

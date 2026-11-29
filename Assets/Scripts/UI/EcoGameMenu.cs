@@ -100,11 +100,11 @@ public sealed class EcoGameMenu : MonoBehaviour
                 break;
             case Screen_.Slots:
                 DrawSlots(view, save);
-                if (GUI.Button(footer, "Geri", EcoTheme.Button)) Back();
+                if (EcoTheme.Press(footer, "Geri", EcoTheme.Button)) Back();
                 break;
             case Screen_.Settings:
                 DrawSettings(view);
-                if (GUI.Button(footer, "Geri", EcoTheme.Button)) Back();
+                if (EcoTheme.Press(footer, "Geri", EcoTheme.Button)) Back();
                 break;
             case Screen_.Keys:
                 view.height = Mathf.Max(1f, view.height - 40f);
@@ -112,8 +112,8 @@ public sealed class EcoGameMenu : MonoBehaviour
                 // GDD §13: a conflicting binding is not silent; the player sees which action took the old key.
                 if (keyNotice.Length > 0) GUI.Label(new Rect(x, view.yMax + 3f, w, 44f), keyNotice, EcoTheme.Muted);
                 float half = (w - 10f) * 0.5f;
-                if (GUI.Button(new Rect(x, footer.y, half, footer.height), "Varsayılana dön", EcoTheme.Button)) { EcoKeys.ResetAll(); keyNotice = ""; }
-                if (GUI.Button(new Rect(footer.xMax - half, footer.y, half, footer.height), "Geri", EcoTheme.Button)) { listening = -1; Back(); }
+                if (EcoTheme.Press(new Rect(x, footer.y, half, footer.height), "Varsayılana dön", EcoTheme.Button)) { EcoKeys.ResetAll(); keyNotice = ""; }
+                if (EcoTheme.Press(new Rect(footer.xMax - half, footer.y, half, footer.height), "Geri", EcoTheme.Button)) { listening = -1; Back(); }
                 break;
         }
         EcoTheme.End();
@@ -179,13 +179,13 @@ public sealed class EcoGameMenu : MonoBehaviour
             float textWidth = (renamable ? nameX : saveX) - 16f;
             GUI.Label(new Rect(10f, y + 3f, textWidth, 25f), s.Name, EcoTheme.Body);
             GUI.Label(new Rect(10f, y + 28f, textWidth, 28f), s.Exists ? s.Detail : "Boş", EcoTheme.Muted);
-            if (renamable && GUI.Button(new Rect(nameX, y + 11f, actionWidth, 36f), "İsim", EcoTheme.Button))
+            if (renamable && EcoTheme.Press(new Rect(nameX, y + 11f, actionWidth, 36f), "İsim", EcoTheme.Button))
             { naming = s.Id; nameText = s.CustomName; Typing = focusName = true; }
             GUI.enabled = s.Id.StartsWith("manual-") && back == Screen_.Pause;
-            if (GUI.Button(new Rect(saveX, y + 11f, actionWidth, 36f), "Kaydet", EcoTheme.Button))
+            if (EcoTheme.Press(new Rect(saveX, y + 11f, actionWidth, 36f), "Kaydet", EcoTheme.Button))
             { save.SaveManual(int.Parse(s.Id.Substring(7))); nextSlotScan = 0f; }
             GUI.enabled = s.CanLoad;
-            if (GUI.Button(new Rect(loadX, y + 11f, actionWidth, 36f), "Yükle", EcoTheme.Button))
+            if (EcoTheme.Press(new Rect(loadX, y + 11f, actionWidth, 36f), "Yükle", EcoTheme.Button))
             { PlayerController.SetPaused(false); save.LoadSlot(s.Id); }
             GUI.enabled = true;
         }
@@ -206,9 +206,9 @@ public sealed class EcoGameMenu : MonoBehaviour
         GUI.SetNextControlName("slot name");
         nameText = GUI.TextField(new Rect(row.x + 10f, row.y + 11f, row.width - 2f * button - 34f, 36f), nameText, EcoWorldSave.NameLength, nameField);
         if (focusName && e.type == EventType.Repaint) { GUI.FocusControl("slot name"); focusName = false; }
-        bool accept = GUI.Button(new Rect(row.xMax - 2f * button - 14f, row.y + 11f, button, 36f), "Tamam", EcoTheme.PrimaryButton);
+        bool accept = EcoTheme.Press(new Rect(row.xMax - 2f * button - 14f, row.y + 11f, button, 36f), "Tamam", EcoTheme.PrimaryButton);
         if (accept || enter) { save.RenameSlot(id, nameText); nextSlotScan = 0f; if (enter) e.Use(); StopNaming(); }
-        if (GUI.Button(new Rect(row.xMax - button - 8f, row.y + 11f, button, 36f), "Vazgeç", EcoTheme.Button)) StopNaming();
+        if (EcoTheme.Press(new Rect(row.xMax - button - 8f, row.y + 11f, button, 36f), "Vazgeç", EcoTheme.Button)) StopNaming();
     }
 
     private void DrawSettings(Rect view)
@@ -222,7 +222,7 @@ public sealed class EcoGameMenu : MonoBehaviour
         {
             float scale = 1f + i * 0.25f;
             var style = Mathf.Approximately(EcoSettings.UIScale, scale) ? EcoTheme.PrimaryButton : EcoTheme.Button;
-            if (GUI.Button(new Rect(124f + i * step, 34f, step - 5f, 34f), "%" + (100 + i * 25), style)) EcoSettings.UIScale = scale;
+            if (EcoTheme.Press(new Rect(124f + i * step, 34f, step - 5f, 34f), "%" + (100 + i * 25), style)) EcoSettings.UIScale = scale;
         }
         if (Switch(new Rect(0f, 77f, w, 34f), "Renk körü dostu palet (mavi/turuncu)", EcoSettings.ColorBlind) != EcoSettings.ColorBlind) EcoSettings.ColorBlind = !EcoSettings.ColorBlind;
         if (Switch(new Rect(0f, 115f, w, 34f), "Kamera sarsıntısı", EcoSettings.CameraShake) != EcoSettings.CameraShake) EcoSettings.CameraShake = !EcoSettings.CameraShake;
@@ -254,7 +254,7 @@ public sealed class EcoGameMenu : MonoBehaviour
         {
             GUI.Label(new Rect(0f, i * 36f, w * 0.55f, 32f), EcoKeys.Names[i], EcoTheme.Body);
             string label = listening == i ? "bir tuşa bas…" : EcoKeys.Label((EcoKeys.Action)i);
-            if (GUI.Button(new Rect(w * 0.56f, i * 36f, w * 0.44f, 32f), label, EcoTheme.Button)) listening = listening == i ? -1 : i;
+            if (EcoTheme.Press(new Rect(w * 0.56f, i * 36f, w * 0.44f, 32f), label, EcoTheme.Button)) listening = listening == i ? -1 : i;
         }
         GUI.EndScrollView();
         var e = Event.current;
@@ -273,7 +273,7 @@ public sealed class EcoGameMenu : MonoBehaviour
     private static bool Switch(Rect rect, string label, bool value)
     {
         var style = value ? EcoTheme.PrimaryButton : EcoTheme.Button;
-        return GUI.Button(rect, (value ? "✓ " : "✗ ") + label, style) ? !value : value;
+        return EcoTheme.Press(rect, (value ? "✓ " : "✗ ") + label, style) ? !value : value;
     }
     // Reloading the scene gives the title a fresh world, so "Yeni oyun" there really starts over; the clock is
     // released first because the title opens through a scaled-time Invoke.

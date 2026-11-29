@@ -47,6 +47,7 @@ public sealed class EcoCelebrate : MonoBehaviour
     {
         var c = Ensure();
         if (!string.IsNullOrEmpty(id)) goalTimes[id] = Time.unscaledTime;
+        EcoSound.Play("event.goal");
         c.Banner(required ? "HEDEF TAMAMLANDI" : "BONUS HEDEF", title, Leaf);
         var player = Player();
         if (player != null) Burst(player.position + Vector3.up * 1.2f, 40, true);
@@ -94,6 +95,7 @@ public sealed class EcoCelebrate : MonoBehaviour
             // A new specialisation right: a gold ring sweeps out around the player.
             for (int ring = 0; ring < 3; ring++)
                 EcoLitterToss.Burst(player.position + Vector3.up * (0.1f + ring * 0.5f), Gold, 28, 3.2f - ring * 0.6f, 0.22f, 0.7f);
+            EcoSound.Play("event.right");
             Banner("YENİ UZMANLIK HAKKI", "Hak " + watched.EarnedRights + " / 9 · " + EcoKeys.Tag(EcoKeys.Action.Skills) + " uzmanlık", Gold);
         }
     }

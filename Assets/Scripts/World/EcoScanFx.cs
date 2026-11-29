@@ -31,6 +31,7 @@ public sealed class EcoScanFx : MonoBehaviour
         {
             nextSweep = Time.time + 0.9f;
             Make(Kind.Sweep, feet, 7f, 0.7f, 0.12f);
+            EcoSound.Play("scan.pulse", feet);
         }
         if (hasTarget)
         {
@@ -48,6 +49,7 @@ public sealed class EcoScanFx : MonoBehaviour
             EcoLitterToss.Burst(target, Scan, 8, 0.9f, 0.06f, 0.3f);
         }
         if (!found) return;
+        EcoSound.Play("scan.found");
         Make(Kind.Sweep, feet, 13f, 1.1f, 0.2f);
         var second = Make(Kind.Sweep, feet, 9f, 1.1f, 0.14f); second.age = -0.18f;
         EcoFloatingText.Show(feet + Vector3.up * 2.4f, "YENİ KEŞİF · " + discovery, Scan, 2.2f, 1.1f, 34f);

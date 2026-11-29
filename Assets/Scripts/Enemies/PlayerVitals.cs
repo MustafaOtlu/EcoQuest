@@ -31,6 +31,7 @@ public sealed class PlayerVitals : MonoBehaviour
         if (damage > 0f) hitUntil = Time.time + 0.25f;
         if (Energy > 0f) return;
         IsRecovering = true;
+        EcoSound.Play("player.down"); EcoSound.Duck(0.3f, 2.5f);
         recoveryElapsed = 0f;
         slowedUntil = smokeUntil = hitUntil = 0f;
         var weapons = GetComponentInChildren<PlayerWeaponSystem>(true);
@@ -40,6 +41,7 @@ public sealed class PlayerVitals : MonoBehaviour
     private void FinishRecovery()
     {
         shieldUntil = Time.time + RecoveryShieldSeconds;
+        EcoSound.Play("player.up");
         // Nearby enemies back off so the player is not knocked down again at once.
         foreach (var enemy in FindObjectsByType<EnemyBrain>(FindObjectsSortMode.None))
         {

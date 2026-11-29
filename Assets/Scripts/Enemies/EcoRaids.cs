@@ -58,6 +58,7 @@ public sealed class EcoRaids : MonoBehaviour
         if (hit) raid.hitAt = Time.time;
         if (announced.TryGetValue(structure, out float last) && Time.time - last < Quiet) return;
         announced[structure] = Time.time;
+        EcoSound.Play("event.raid"); EcoSound.Duck();
         if (current.player == null) current.player = FindFirstObjectByType<PlayerWeaponSystem>();
         if (current.player != null) current.player.ShowFeedback("TESİSE SALDIRI • " + NameOf(structure) + " hedefte. Düşmanı durdur.");
     }

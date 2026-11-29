@@ -188,6 +188,7 @@ public sealed class EcoTitleMenu : MonoBehaviour
     private void StartPull(Entry entry)
     {
         active = entry; state = State.Pulling; t = 0f;
+        EcoSound.Play("title.suck");
         flyer = Copy(entry.rect);
         entry.group.alpha = 0f;
         from = ScreenOf(entry.rect);
@@ -223,6 +224,7 @@ public sealed class EcoTitleMenu : MonoBehaviour
     private void StartFire()
     {
         state = State.Firing; t = 0f;
+        EcoSound.Play("title.pop");
         flyer = Card();
         from = stage.MuzzleScreen;
     }
@@ -238,7 +240,7 @@ public sealed class EcoTitleMenu : MonoBehaviour
         stage.AimAt(at);
         if (k < 0.7f) stage.Blow(stage.WorldAt(at), dt, 160f);
         if (k < 1f) return;
-        stage.Kick();
+        stage.Kick(); EcoSound.Play("title.land");
         state = State.Open; t = 0f;
         switch (active.kind)
         {
@@ -280,6 +282,7 @@ public sealed class EcoTitleMenu : MonoBehaviour
         if (flyer != null) Destroy(flyer.gameObject);
         flyer = Card();
         state = State.Closing; t = 0f;
+        EcoSound.Play("title.suck");
         from = new Vector2(Screen.width * 0.5f, Screen.height * 0.5f);
     }
 
@@ -302,6 +305,7 @@ public sealed class EcoTitleMenu : MonoBehaviour
     private void StartReturn()
     {
         state = State.Returning; t = 0f;
+        EcoSound.Play("title.pop");
         flyer = Copy(active.rect);
         from = stage.MuzzleScreen;
     }
@@ -317,7 +321,7 @@ public sealed class EcoTitleMenu : MonoBehaviour
         stage.AimAt(at);
         if (k < 0.7f) stage.Blow(stage.WorldAt(at), dt, 140f);
         if (k < 1f) return;
-        stage.Kick();
+        stage.Kick(); EcoSound.Play("title.land");
         Destroy(flyer.gameObject); flyer = null;
         active.group.alpha = active.enabled ? 1f : 0.45f;
         active = null; state = State.Idle;

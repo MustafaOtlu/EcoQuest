@@ -468,6 +468,7 @@ public sealed class PlantedSeed : MonoBehaviour
         seeds = food = 0;
         if (!IsMature || harvested || kind == EcoCropCatalog.Kind.Tree) return false;
         harvested = true;
+        EcoSound.Play("plant.harvest", transform.position);
         seeds = 1; food = contaminated ? 0 : EcoCropCatalog.Get(kind).Food;
         gameObject.SetActive(false); Destroy(gameObject); return true;
     }

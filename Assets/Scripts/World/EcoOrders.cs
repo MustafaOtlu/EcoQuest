@@ -104,7 +104,7 @@ public sealed class EcoOrders : MonoBehaviour
         }
         GUILayout.EndScrollView(); GUILayout.EndArea();
         GUI.Label(new Rect(rect.x + 36, rect.yMax - 116, rect.width - 72, 40), message, EcoTheme.Muted);
-        if (GUI.Button(new Rect(rect.x + 32, rect.yMax - 70, rect.width - 64, 40), "Kapat [O / Esc]", EcoTheme.Button)) Close();
+        if (EcoTheme.Press(new Rect(rect.x + 32, rect.yMax - 70, rect.width - 64, 40), "Kapat [O / Esc]", EcoTheme.Button)) Close();
         EcoTheme.End();
     }
 }

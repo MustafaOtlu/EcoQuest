@@ -54,7 +54,7 @@ public sealed partial class WeaponVisualEffects : MonoBehaviour
         // Restarting the same mode keeps the particles already in the air (a short release no longer blinks the stream).
         if (CurrentFlow != flow) Stop();
         if (!flowing || CurrentFlow != flow) emissionRemainder = 4;
-        CurrentFlow = flow; flowing = true; lastUse = Time.time;
+        CurrentFlow = flow; flowing = true; lastUse = Time.time; soundAt = muzzle;
         Vector3 direction = delta / distance;
         Vector3 side = Vector3.Cross(direction, Mathf.Abs(direction.y) < 0.95f ? Vector3.up : Vector3.right).normalized;
         Vector3 up = Vector3.Cross(side, direction);
@@ -131,9 +131,11 @@ public sealed partial class WeaponVisualEffects : MonoBehaviour
         switch (kind)
         {
             case Burst.Hit:
+                EcoSound.Play("hit.good", at);
                 Splash(at, Vector3.up, tint ?? Dust, 6, 1.65f);
                 break;
             case Burst.Fizzle:
+                EcoSound.Play("hit.bad", at);
                 for (int i = 0; i < 4; i++)
                     Emit(puffs, new ParticleSystem.EmitParams
                     {
@@ -143,6 +145,7 @@ public sealed partial class WeaponVisualEffects : MonoBehaviour
                     });
                 break;
             case Burst.Steam:
+                EcoSound.Play("hit.steam", at);
                 for (int i = 0; i < 3; i++)
                     Emit(puffs, new ParticleSystem.EmitParams
                     {
@@ -152,6 +155,7 @@ public sealed partial class WeaponVisualEffects : MonoBehaviour
                     });
                 break;
             case Burst.Grow:
+                EcoSound.Play("plant.grow", at);
                 for (int i = 0; i < 6; i++)
                     Emit(Impacts, new ParticleSystem.EmitParams
                     {
@@ -161,9 +165,11 @@ public sealed partial class WeaponVisualEffects : MonoBehaviour
                     });
                 break;
             case Burst.Pop:
+                EcoSound.Play("tool.pop", at);
                 Gather(at);
                 break;
             case Burst.Splash:
+                EcoSound.Play("water.splash", at);
                 Splash(at, Vector3.up, Foam, 10, 2.6f);
                 break;
         }
@@ -172,6 +178,7 @@ public sealed partial class WeaponVisualEffects : MonoBehaviour
     public void Shot(Vector3 muzzle, Vector3 direction, bool metal)
     {
         if (!Finite(muzzle) || !Finite(direction)) return;
+        EcoSound.Play(metal ? "tool.iron" : "tool.seed", muzzle);
         Color color = metal ? new Color(1, 0.8f, 0.45f, 0.9f) : new Color(0.65f, 1, 0.3f, 0.9f);
         Splash(muzzle, direction.normalized, color, metal ? 10 : 8, 2f);
         Emit(puffs, new ParticleSystem.EmitParams
@@ -237,7 +244,13 @@ public sealed partial class WeaponVisualEffects : MonoBehaviour
         if (streaks != null) streaks.Clear();
         if (jet != null) jet.Clear();
     }
-    private void Update() { if (flowing && Time.time - lastUse > 0.15f) Stop(false); }
+    private Vector3 soundAt;
+    private static readonly string[] FlowCue = { "tool.water", "tool.collect", "tool.blow", "tool.recycle", "tool.fill" };
+    private void Update()
+    {
+        if (flowing && Time.time - lastUse > 0.15f) Stop(false);
+        if (flowing) EcoSound.Hold(FlowCue[(int)CurrentFlow], GetInstanceID(), soundAt);
+    }
     private void OnDisable() => Stop();
     private float Range(float minimum, float maximum) => Mathf.Lerp(minimum, maximum, (float)random.NextDouble());
     private static bool Finite(Vector3 value) => EcoRegion.Finite(value.x) && EcoRegion.Finite(value.y) && EcoRegion.Finite(value.z);
