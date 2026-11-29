@@ -207,7 +207,8 @@ public sealed class EcoProjects : MonoBehaviour
                 return lake.waterPollution <= 30f;
             }
         }
-        status = "Fabrika Gölü pompa→kirli hat→enerjili arıtma→temiz depo; aynı göle dönüş açık olmalı";
+        string next = EcoLakeStatus.NextStep(lake);
+        status = next.Length > 0 ? "Fabrika Gölü · " + next : "Fabrika Gölü pompa→kirli hat→enerjili arıtma→temiz depo; aynı göle dönüş açık olmalı";
         return false;
     }
     private bool GroveCheck(out string status)

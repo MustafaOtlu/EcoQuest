@@ -59,6 +59,9 @@ public sealed class EcoPollutionInlet : MonoBehaviour
         if (Remediated) { owner.ShowFeedback(Describe()); return true; }
         if (!owner.TrySpendMaterials(10, 5)) { owner.ShowFeedback("Giriş onarımı için 10 metal ve 5 plastik gerekiyor."); return false; }
         EcoDiscoveries.RemediateInlet(region);
+        EcoWorkFx.Sparkle(transform.position + Vector3.up * 1.4f, EcoWorkFx.Clean, 22);
+        EcoLitterToss.Burst(transform.position + Vector3.up * 0.1f, EcoWorkFx.Clean, 24, 2.2f, 0.2f, 0.7f);
+        EcoFloatingText.Show(transform.position + Vector3.up * 2.4f, "SIZINTI KAPANDI", EcoWorkFx.Clean, 2.2f, 1.1f, 40f);
         owner.ShowFeedback("Sızıntı kapatıldı. Fabrika Gölü'ne yeni kirli giriş durdu; arıtmayı sürdür."); return true;
     }
     private void OnGUI()

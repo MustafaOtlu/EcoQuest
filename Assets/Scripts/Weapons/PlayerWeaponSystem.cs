@@ -966,6 +966,7 @@ public sealed class PlayerWeaponSystem : MonoBehaviour
         if (waterStore != null)
         {
             if (waterStore.leaking && EcoHomeSaving.TryRepair(waterStore, this)) return;
+            if (waterStore.kind == EcoWaterNode.Kind.Purifier) { waterStore.ToggleReturn(this); return; }
             float filled = waterStore.FillWeapon(this);
             if (filled > 0) Notify(filled.ToString("0") + " temiz su dolduruldu.");
             else if (Water >= maximumWater) Notify("Silahın su deposu dolu.");

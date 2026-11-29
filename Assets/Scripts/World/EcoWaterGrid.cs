@@ -31,7 +31,9 @@ public sealed class EcoWaterGrid : MonoBehaviour
         foreach (var node in EcoWaterNode.Active)
         {
             if (node == null || !node.Operational) continue;
-            available[node] = new Vector2(node.dirtyWater, node.cleanWater); space[node] = node.Space;
+            // With the lake return open a purifier's pipes may take half of its clean water; the rest goes back to the
+            // lake on the node's next step (and all of it once the tank is full).
+            available[node] = new Vector2(node.dirtyWater, node.kind == EcoWaterNode.Kind.Purifier && node.returnToLake ? node.cleanWater * 0.5f : node.cleanWater); space[node] = node.Space;
         }
         // Snapshot budgets prevent cycles from circulating this frame's incoming water.
         // First divide scarce output between branches, then reserve shared inlet capacity.

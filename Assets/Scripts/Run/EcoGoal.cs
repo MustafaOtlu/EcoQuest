@@ -92,7 +92,7 @@ public static class EcoGoalCatalog
         switch (project)
         {
             case 0: return "Güneş paneli, batarya ve şarj istasyonunu kur, bağla; 10 EB şarj al";
-            case 1: return "Kirletici girişi kapat; pompa → arıtma → depo kur, göle dönüşü aç; su kalitesi en az 70";
+            case 1: return "Kirletici girişi kapat; pompa → arıtma → depo kur, arıtmada [E] ile göle dönüşü aç; su kalitesi en az 70";
             case 2: return "Ormanda yangın yok, örtü %60, habitat %50 ve sağlıklı ağaç ekimi";
             case 3: return "Bütün fabrikalara filtre ve temiz enerji dönüşümü; hava kalitesi en az 70";
             case 4: return "Bir üretici kapalıyken pompa, arıtma ve şarj çalışsın; 120 sn rezerv";

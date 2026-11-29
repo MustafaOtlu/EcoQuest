@@ -8,6 +8,7 @@ public sealed class EcoLakeTint : MonoBehaviour
     public Color clean = new Color(0.30f, 0.74f, 0.82f, 0.62f);
     public Color dirty = new Color(0.36f, 0.40f, 0.17f, 0.82f);
     private MaterialPropertyBlock block;
+    private void Awake() { if (Application.isPlaying && GetComponent<EcoLakeStatus>() == null) gameObject.AddComponent<EcoLakeStatus>(); }
     private float nextUpdate;
 
     private void Update()
@@ -18,7 +19,8 @@ public sealed class EcoLakeTint : MonoBehaviour
         if (target == null) return;
         var region = EcoRegion.At(transform.position);
         float pollution = region != null ? region.waterPollution / 100f : 0f;
-        float t = Mathf.SmoothStep(0f, 1f, Mathf.InverseLerp(0.15f, 0.7f, pollution));
+        // Every point shows: the old curve stood still above 70 % pollution, where a rolled lake may start.
+        float t = Mathf.InverseLerp(0.08f, 0.85f, pollution);
         block ??= new MaterialPropertyBlock();
         target.GetPropertyBlock(block);
         block.SetColor("_BaseColor", Color.Lerp(clean, dirty, t));

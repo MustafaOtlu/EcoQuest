@@ -33,6 +33,8 @@ public sealed class EcoWaterNode : MonoBehaviour
     {
         if (!Valid(seconds)) return;
         LastOutputRate = 0;
+        // Water pumped as "clean" before the pipe was laid (or by an older save) would fill the pump for good.
+        if (kind == Kind.Intake && cleanWater > 0f && FeedsTreatment) { dirtyWater += cleanWater; cleanWater = 0f; }
         if (leaking && kind == Kind.Tank) leakedWater += Take(Fluid.Clean, LeakRate * seconds);
         if (returnToLake && kind == Kind.Purifier && cleanWater > 0 && Operational)
         {
@@ -40,10 +42,42 @@ public sealed class EcoWaterNode : MonoBehaviour
             // A full finite pond leaves the clean batch in the purifier instead of deleting it.
             float accepted = source != null && source.finiteVolume ? source.Deposit(available, true) : available;
             float returned = Take(Fluid.Clean, accepted);
+            if (returned > 0f) lastReturnAt = Time.time;
             SourceRegion?.AddPollution(0, -returned / 20f, 0, 0);
         }
         SlimeRemaining = Mathf.Max(0f, SlimeRemaining - seconds);
         if (SlimeRemaining <= 0f) slimeRateMultiplier = 1f;
+    }
+    private float lastReturnAt = -10f;
+    /// <summary>Clean water has gone back into the lake within the last second.</summary>
+    public bool Returning => returnToLake && Operational && Time.time - lastReturnAt < 1f;
+    /// <summary>A pump piped only to treatment keeps sending its water there. It used to switch to "clean" below 35 %
+    /// pollution, which a purifier does not accept, so treatment stalled before the goal of 30 %.</summary>
+    private bool FeedsTreatment
+    {
+        get
+        {
+            bool dirty = false;
+            foreach (var pipe in EcoWaterPipe.Active)
+            {
+                if (pipe == null || !pipe.IsConnected || pipe.from != this) continue;
+                if (pipe.fluid == Fluid.Clean) return false;
+                dirty |= pipe.to.kind == Kind.Purifier;
+            }
+            return dirty;
+        }
+    }
+    /// <summary>[E] on a purifier: opens or closes the valve that returns clean water to the lake.</summary>
+    public void ToggleReturn(PlayerWeaponSystem user)
+    {
+        if (kind != Kind.Purifier || user == null || !user.CanOperate) return;
+        if (!Operational) { user.ShowFeedback("Arıtma devre dışı. Önce tamir et."); return; }
+        returnToLake = !returnToLake;
+        EcoWorkFx.Sparkle(SocketPosition, returnToLake ? EcoWorkFx.Splash : EcoWorkFx.Gold);
+        EcoFloatingText.Show(SocketPosition + Vector3.up * 1.6f, returnToLake ? "GÖLE DÖNÜŞ AÇIK" : "GÖLE DÖNÜŞ KAPALI", returnToLake ? EcoFloatingText.Plastic : EcoFloatingText.Alert, 1.8f, 0.9f, 34f);
+        string missing = returnToLake ? EcoLakeStatus.NextStep(SourceRegion) : "";
+        user.ShowFeedback(!returnToLake ? "Göle dönüş kapatıldı. Arıtılmış su yalnız depoya gider."
+            : missing.Length > 0 ? "Göle dönüş açıldı. Sıradaki: " + missing : "Göle dönüş açıldı. Arıtılmış su gölü temizliyor.");
     }
     public void ApplySlime(float seconds = 8f, float rateMultiplier = 0.5f)
     {
@@ -103,7 +137,7 @@ public sealed class EcoWaterNode : MonoBehaviour
         float litres = Mathf.Min(kind == Kind.Purifier ? dirtyWater : Space, accepted / electricityPerLitre);
         if (kind == Kind.Intake)
         {
-            bool clean = source.IsClean;
+            bool treat = FeedsTreatment, clean = source.IsClean && !treat;
             float extracted = source.Withdraw(litres);
             float stored = Add(clean ? Fluid.Clean : Fluid.Dirty, extracted);
             if (stored < extracted) source.Deposit(extracted - stored, clean);
@@ -129,6 +163,8 @@ public sealed class EcoWaterNode : MonoBehaviour
         var power = GetComponent<EcoPowerNode>();
         if (Operational && power != null && power.DeliveredPower > 0) state = kind == Kind.Purifier ? "Arıtılıyor" : "Su çekiliyor";
         return DisplayName + " • " + state + "\nTemiz " + cleanWater.ToString("0.0") + " / Kirli " + dirtyWater.ToString("0.0") + " • Kapasite " + capacity.ToString("0")
+            + (kind == Kind.Purifier ? "\nGöle dönüş " + (returnToLake ? Returning ? "açık • göl temizleniyor" : "açık • su bekleniyor" : "kapalı")
+                + "\n" + EcoKeys.Tag(EcoKeys.Action.Interact) + (returnToLake ? " Göle dönüşü kapat" : " Göle dönüşü aç") : "")
             + (leaking ? "\nSIZINTI: −" + LeakRate.ToString("0.00") + " SB/sn boşa akıyor · " + leakedWater.ToString("0") + " SB kayıp · [E] tamir (1 metal)" : "")
             + (SlimeRemaining > 0f ? "\nSalgı: debi %" + (ThroughputMultiplier * 100f).ToString("0") + " • " + SlimeRemaining.ToString("0.0") + " sn" : "");
     }
