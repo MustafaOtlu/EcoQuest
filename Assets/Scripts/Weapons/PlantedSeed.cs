@@ -439,8 +439,7 @@ public sealed class PlantedSeed : MonoBehaviour
             {
                 foreach (var renderer in cropRenderers)
                 {
-                    if (renderer == null) continue;
-                    tint.SetColor("_BaseColor", multiplier); tint.SetColor("_Color", multiplier); renderer.SetPropertyBlock(tint);
+                    EcoVegetation.Tint(renderer, tint, multiplier);
                 }
             }
             return;

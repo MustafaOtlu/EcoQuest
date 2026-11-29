@@ -46,13 +46,31 @@ public sealed class EcoVegetation : MonoBehaviour
             if (region.vegetation < cap) region.vegetation = Mathf.Min(cap, region.vegetation + rate * factor * 0.0001f);
         }
     }
+    /// <summary>Multiplies every material's own base colour (GDD v5 §21 "Geri bildirim 20"): leaves and bark are plain
+    /// colours without a texture, so writing the multiplier alone over _BaseColor turned whole trees white.</summary>
+    internal static void Tint(Renderer renderer, MaterialPropertyBlock block, Color multiplier)
+    {
+        if (renderer == null) return;
+        Materials.Clear(); renderer.GetSharedMaterials(Materials);
+        for (int i = 0; i < Materials.Count; i++)
+        {
+            var material = Materials[i];
+            if (material == null) continue;
+            if (multiplier == Color.white) { renderer.SetPropertyBlock(null, i); continue; }
+            var color = multiplier * (material.HasProperty("_BaseColor") ? material.GetColor("_BaseColor")
+                : material.HasProperty("_Color") ? material.GetColor("_Color") : Color.white);
+            block.SetColor("_BaseColor", color); block.SetColor("_Color", color);
+            renderer.SetPropertyBlock(block, i);
+        }
+    }
+    private static readonly List<Material> Materials = new List<Material>();
+
     public void Burn(float damage)
     {
         if (!EcoRegion.Valid(damage)) return;
         health = Mathf.Max(0, health - damage); tint ??= new MaterialPropertyBlock();
         var color = Color.Lerp(new Color(0.12f, 0.09f, 0.065f), Color.white, health);
-        tint.SetColor("_BaseColor", color); tint.SetColor("_Color", color);
-        if (foliage != null) foreach (var renderer in foliage) if (renderer != null) renderer.SetPropertyBlock(tint);
+        if (foliage != null) foreach (var renderer in foliage) Tint(renderer, tint, color);
         if (health <= 0 && GetComponent<RecyclableResource>() == null)
         {
             var waste = gameObject.AddComponent<RecyclableResource>(); waste.metal = waste.plastic = 0; waste.organic = 6; waste.processingSeconds = 3;
