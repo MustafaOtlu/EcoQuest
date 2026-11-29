@@ -233,11 +233,21 @@ public static partial class BuildEcoWorldMap
 
     private static float Outside(float x, float z) => Mathf.Max(Mathf.Max(-x, x - Size), Mathf.Max(-z, z - Size));
 
+    /// <summary>1 on a lake's flat shore terrace (outside the water), fading to 0 where the terrace meets the hills.</summary>
+    private static float ShoreTerrace(float x, float z, Vector2 c, float r)
+    {
+        if (r <= 0f) return 0f;
+        float d = Vector2.Distance(new Vector2(x, z), c);
+        return Smooth(r * 0.9f, r * 1.1f, d) * (1f - Smooth(r * 2.15f, r * 2.6f, d));
+    }
+
     private static float LakeShape(float h, float x, float z, Vector2 c, float r)
     {
         float d = Vector2.Distance(new Vector2(x, z), c);
-        float rim = 1f - Smooth(r * 1.0f, r * 1.45f, d);
-        h = Mathf.Lerp(h, Mathf.Max(h, WaterY + 0.8f), rim); // a dry rim keeps valleys from leaking under the water plane
+        // GDD v5 §21 "Geri bildirim 19": a flat shore terrace all round the lake (out to about twice its radius), so a
+        // pump, treatment plant or tank fits beside the water; it also keeps the rim dry above the water plane.
+        float terrace = 1f - Smooth(r * 2.15f, r * 2.6f, d);
+        h = Mathf.Lerp(h, Ground0 - 0.4f, terrace);
         float bowl = 1f - Smooth(r * 0.55f, r * 1.04f, d);
         float bottom = WaterY - 3.6f + (d / r) * 3f;
         return Mathf.Lerp(h, Mathf.Min(h, bottom), bowl);
@@ -874,6 +884,14 @@ public static partial class BuildEcoWorldMap
         // Roads follow a blurred copy of the land so crossing roads share one height and slopes stay gentle.
         roadField = (float[,])heights.Clone();
         for (int pass = 0; pass < 4; pass++) roadField = Blur(roadField, 3);
+        // The blur drags the low lake bowl into the shore road's field, and the road grading then tilts the flat shore
+        // terrace down towards the water: keep the field on the terrace itself (GDD v5 §21 "Geri bildirim 19").
+        for (int i = 0; i <= N; i++)
+            for (int j = 0; j <= N; j++)
+            {
+                float x = VX(i), z = VX(j);
+                roadField[i, j] = Mathf.Lerp(roadField[i, j], Ground0 - 0.4f, Mathf.Max(ShoreTerrace(x, z, LakeA, LakeAR), ShoreTerrace(x, z, LakeB, LakeBR)));
+            }
         if (tileMode) PinRoadField();
 
         foreach (var road in Roads) SampleRoad(road);

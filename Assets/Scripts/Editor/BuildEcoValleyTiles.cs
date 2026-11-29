@@ -44,7 +44,13 @@ public static partial class BuildEcoWorldMap
     }
 
     [MenuItem("EcoQuest/Valley/Build region tiles")]
-    public static void BuildValleyTiles()
+    public static void BuildValleyTiles() => BuildValleyTiles(null);
+
+    /// <summary>Rebuilds only the two lake tiles (their shores changed); the other tiles stay as they are.</summary>
+    [MenuItem("EcoQuest/Valley/Build lake tiles only")]
+    public static void BuildLakeTiles() => BuildValleyTiles(new[] { "Tile_Lake", "Tile_DirtyLake" });
+
+    private static void BuildValleyTiles(string[] only)
     {
         if (EditorApplication.isPlayingOrWillChangePlaymode) { Debug.LogError("Önce Play modundan çık."); return; }
         EditorSceneManager.SaveOpenScenes();
@@ -62,13 +68,14 @@ public static partial class BuildEcoWorldMap
             AssetDatabase.Refresh();
 
             var specs = TileSpecs();
+            if (only != null) specs = specs.Where(s => only.Contains(s.id)).ToList();
             for (int i = 0; i < specs.Count; i++)
             {
                 Progress("Karo: " + specs[i].id, 0.05f + 0.9f * i / specs.Count);
                 log.Append(BuildTile(specs[i]));
             }
             log.AppendLine("Süre: " + (System.DateTime.Now - started).TotalSeconds.ToString("0") + " sn");
-            File.WriteAllText("Assets/EcoTiles/TileReport.txt", log.ToString());
+            if (only == null) File.WriteAllText("Assets/EcoTiles/TileReport.txt", log.ToString());
             Debug.Log("ECOVALLEY_TILES_READY\n" + log);
         }
         catch (System.Exception ex) { Debug.LogError("EcoValley karoları oluşturulamadı: " + ex); }
@@ -213,11 +220,11 @@ public static partial class BuildEcoWorldMap
         return new RoadDef("Bağlantı " + dir, RoadKind.Country, edge, edge + inward * length);
     }
 
-    private static void FourStubs(Rect r)
+    private static void FourStubs(Rect r, float length = 8f)
     {
         Vector2 c = r.center;
-        Roads.Add(Stub("G", c.x, r.yMin, 0f, 1f)); Roads.Add(Stub("K", c.x, r.yMax, 0f, -1f));
-        Roads.Add(Stub("B", r.xMin, c.y, 1f, 0f)); Roads.Add(Stub("D", r.xMax, c.y, -1f, 0f));
+        Roads.Add(Stub("G", c.x, r.yMin, 0f, 1f, length)); Roads.Add(Stub("K", c.x, r.yMax, 0f, -1f, length));
+        Roads.Add(Stub("B", r.xMin, c.y, 1f, 0f, length)); Roads.Add(Stub("D", r.xMax, c.y, -1f, 0f, length));
     }
 
     private static RoadDef Loop(string name, RoadKind kind, Vector2 centre, float radius, int points = 24)
@@ -346,8 +353,8 @@ public static partial class BuildEcoWorldMap
                     "Temiz tatlı su ve balık. Su sınırlıdır, aşırı avlama.",
                     new[] { "Temiz su ve balıkçılık", "Kaynak deresi: küçük hidro kurulabilir", "Hassas kıyı" },
                     new Color(0.45f, 0.74f, 1.00f), 4, 8, 6, 6, 18f, 0.70f, 0.85f, 1.1f, 1f, true));
-                FourStubs(bl);
-                Roads.Add(Loop("Göl Yolu", RoadKind.Country, LakeA, 17f));
+                FourStubs(bl, 5f); // the shore road sits farther out (GDD v5 §21 "Geri bildirim 19")
+                Roads.Add(Loop("Göl Yolu", RoadKind.Country, LakeA, 20f));
                 Roads.Add(new RoadDef("Kaynak Deresi", RoadKind.Stream, P(15.5f, 34.5f), P(17.2f, 32.8f), P(18.9f, 31.1f)));
             },
             content = () => BuildLake("Balık Gölü", LakeA, LakeAR, false, new Vector2(0.25f, -1f)),
@@ -364,8 +371,8 @@ public static partial class BuildEcoWorldMap
                     "Fabrikaların atık kanalının döküldüğü göl. Giriş kapanmalı, su arıtılmalı.",
                     new[] { "Kirletici giriş kanalı", "Salya görülebilir", "Pompa + arıtma + depo ile göle temiz dönüş" },
                     new Color(0.58f, 0.62f, 0.40f), 22, 64, 35, 22, 18f, 0.30f, 0.1f, 1f, 1f));
-                FourStubs(br);
-                Roads.Add(Loop("Göl Yolu", RoadKind.Country, LakeB, 17f));
+                FourStubs(br, 5f); // the shore road sits farther out (GDD v5 §21 "Geri bildirim 19")
+                Roads.Add(Loop("Göl Yolu", RoadKind.Country, LakeB, 20f));
                 Roads.Add(new RoadDef("Kirli Kanal", RoadKind.DirtyStream, P(134.3f, 34.3f), P(132.5f, 32.5f), P(130.6f, 30.6f)));
             },
             content = () =>
