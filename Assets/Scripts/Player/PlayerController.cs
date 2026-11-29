@@ -92,9 +92,9 @@ public class PlayerController : MonoBehaviour
             if (legacy == null) legacy = other;
             else { other.enabled = false; other.gameObject.tag = "Untagged"; }
         }
-        var go = new GameObject("EcoIso Camera", typeof(Camera), typeof(AudioListener), typeof(EcoIsoCamera));
+        var go = new GameObject("EcoIso Camera", typeof(Camera), typeof(EcoIsoCamera));
         go.tag = "MainCamera";
-        foreach (var other in FindObjectsByType<AudioListener>(FindObjectsSortMode.None)) if (other.gameObject != go) other.enabled = false; // exactly one listener
+        // EcoSound owns the only listener and keeps it on the player.
         var cam = go.GetComponent<Camera>();
         if (legacy != null) cam.CopyFrom(legacy);
         cam.orthographic = true; cam.orthographicSize = EcoIsoCamera.DefaultZoom; cam.nearClipPlane = 0.3f; cam.farClipPlane = 450f;
