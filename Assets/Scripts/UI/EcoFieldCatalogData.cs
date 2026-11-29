@@ -151,8 +151,8 @@ internal static class EcoFieldCatalogData
                 "wind" => ("poi_turbine", Demo.Wind, "Açık alana kur ve elektrik kablosuyla ağa bağla."),
                 "battery" => ("electricity", Demo.Power, "Üretici ve tüketiciyi elektrik kablolarıyla bataryaya bağla."),
                 "charger" => ("poi_charge", Demo.Power, "Elektrik kablosunu bağladıktan sonra istasyonla etkileş."),
-                "intake" => ("water_dirty", Demo.Water, "Su kaynağına yakın kur. Elektrik ver ve çıkışını uygun boruya bağla."),
-                "purifier" => ("water_quality", Demo.Water, "Elektrik ver. Girişe kirli, çıkışa temiz su borusu bağla."),
+                "intake" => ("water_dirty", Demo.Water, "Göl kıyısına kur; göle boru gerekmez, suyu kendi çeker. Elektrik ver, arıtmaya kirli boru çek."),
+                "purifier" => ("water_quality", Demo.Water, "Elektrik ver. Pompadan kirli, depoya temiz boru çek. Etkileşimle göle dönüşü aç."),
                 "tank" => ("water", Demo.Water, "Temiz su borusuyla suyu depoya getir ve çıkışı tarlaya bağla."),
                 "recycling" => ("tool_recycle", Demo.Facility, "Tesisle etkileşerek ham atığı bırak ve işlenenleri al."),
                 "farm" => ("seed", Demo.Farm, "Sulama için temiz su borusu bağla."),
@@ -160,13 +160,26 @@ internal static class EcoFieldCatalogData
                 _ => ("ui_build", Demo.None, "")
             };
             string body = EcoBuildingCatalog.Purpose(building.Id) + " " + connection
-                + "\n" + building.Metal + " metal · " + building.Plastic + " plastik";
-            entries[i] = Single(building.Id, building.Name, icon, demo, body);
+                + "\n" + building.Metal + " metal · " + building.Plastic + " plastik · Bozulursa " + EcoKeys.Tag(EcoKeys.Action.Toggle) + " ile tamir et";
+            string foe = building.Id switch
+            {
+                "solar" => "Teneke panele vurur, Duman onu isletip üretimini düşürür.",
+                "recycling" => "Teneke saldırır.",
+                "intake" or "purifier" => "Salya saldırır.",
+                "battery" or "charger" => "Alev saldırır ve yangın çıkarır.",
+                "farm" or "tank" => "Asit bulutu saldırır.",
+                _ => ""
+            };
+            int repairMetal = (int)Math.Ceiling(building.Metal * 0.25), repairPlastic = (int)Math.Ceiling(building.Plastic * 0.25);
+            entries[i] = new Entry(building.Id, building.Name, icon, "", new Page("", body, demo),
+                new Page("Bozulma ve tamir", (foe.Length > 0 ? foe + " " : "") + "Yangın da hasar verir. Sağlamlık %0 olunca tesis durur; elektrik ve boru da kabul etmez. Yanına git, "
+                    + EcoKeys.Tag(EcoKeys.Action.Toggle) + " ile tamir et. Sıfırdan tamir en çok " + repairMetal + " metal, " + repairPlastic + " plastik (Kriz'de 1,5 katı).", Demo.None,
+                    icons: new[] { "poi_fire", "ui_build", "metal" }, labels: new[] { "Hasar alır", EcoKeys.Tag(EcoKeys.Action.Toggle) + " tamir", "Az malzeme" }));
         }
         entries[buildings.Length] = Single("cable", "Elektrik kablosu", "electricity", Demo.Power,
             "Üretici, batarya ve tüketiciyi aynı elektrik ağına bağlar. Sırayla iki bağlantı ucunu seç.\nMetre başına 1 metal · 1 plastik");
         entries[buildings.Length + 1] = Single("pipe", "Su borusu", "water", Demo.Water,
-            "Temiz veya kirli su hattını seç. Önce çıkışa, sonra girişe tıkla. Boru suyu seçtiğin yönde taşır.\nMetre başına 2 plastik");
+            "Temiz veya kirli su hattını seç. Önce çıkışa, sonra girişe tıkla. Boru suyu seçtiğin yönde taşır. Göle boru bağlanmaz.\nMetre başına 2 plastik");
         return entries;
     }
 }

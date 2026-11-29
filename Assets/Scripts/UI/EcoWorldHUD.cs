@@ -626,6 +626,7 @@ public sealed class EcoWorldHUD : MonoBehaviour
             ("ui_gear", EcoKeys.Label(EcoKeys.Action.Settings), "Ses ayarları"), ("calendar", "F5 / F9", "Hızlı kaydet / yükle"),
             ("ui_hud", "H", "Arayüz: Tam · Sade · Gizli"), ("ui_pause", "Esc", "Paneli kapat / duraklat"),
             ("poi_quest", EcoKeys.Label(EcoKeys.Action.Quests), "Görev panosu: görev seç, ok yol gösterir"),
+            ("ui_build", EcoKeys.Label(EcoKeys.Action.Toggle), "Yanındaki hasarlı tesisi tamir et"),
         };
         for (int i = 0; i < rows.Length; i++)
         {

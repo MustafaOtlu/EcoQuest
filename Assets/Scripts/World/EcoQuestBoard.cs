@@ -111,6 +111,14 @@ public static class EcoQuestBoard
                 {
                     var project = projects.All[index];
                     projects.Step(index, out _, out var location);
+                    if (index == 1)
+                        return "Kirletici girişi " + interact + " ile kapat (10M + 5P). " + EcoKeys.Tag(EcoKeys.Action.Build) + " ile:"
+                            + "\n1. Pompa: göl kıyısına. Göle boru gerekmez."
+                            + "\n2. Arıtma: pompadan kirli boru çek."
+                            + "\n3. Depo: arıtmadan temiz boru çek."
+                            + "\n4. Kablo: pompa ve arıtmaya güneş paneli + batarya bağla."
+                            + "\n5. Arıtmanın yanında " + interact + ": göle dönüşü aç."
+                            + "\n6. Su kalitesi 70 olunca 120 sn koru. Bozulan tesis: " + EcoKeys.Tag(EcoKeys.Action.Toggle) + " tamir.";
                     return "1. " + (string.IsNullOrEmpty(location) ? "Projenin çalışma alanına git." : location + " noktasına git.")
                         + "\n2. " + project.action + "\n3. Tamamlanma şartı: " + project.goal
                         + "\n4. Koşulları kesintisiz 120 oyun saniyesi koru. " + EcoKeys.Tag(EcoKeys.Action.Journal) + " ile proje günlüğünü açabilirsin.";

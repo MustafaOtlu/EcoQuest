@@ -46,7 +46,8 @@ public sealed class EcoPollutionInlet : MonoBehaviour
         foreach (var inlet in FindObjectsByType<EcoPollutionInlet>(FindObjectsSortMode.None))
         {
             float distance = Vector3.Distance(owner.transform.position, inlet.transform.position);
-            if (distance > inlet.reach || distance >= nearest) continue;
+            // A closed inlet must not swallow [E] meant for a purifier built next to it.
+            if (inlet.Remediated || distance > inlet.reach || distance >= nearest) continue;
             nearest = distance; best = inlet;
         }
         if (best == null) return false;

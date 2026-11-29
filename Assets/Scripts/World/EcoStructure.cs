@@ -79,14 +79,56 @@ public sealed class EcoStructure : MonoBehaviour
             return EcoKeys.Tag(EcoKeys.Action.Toggle) + " Tamir • Sağlamlık %" + integrity.ToString("0") + (metal + plastic > 0 ? " • " + metal + "M / " + plastic + "P" : "");
         }
     }
+    /// <summary>What a damaged structure says about itself outside build mode; empty while it is sound.</summary>
+    public string DamageLine
+    {
+        get
+        {
+            if (integrity >= 99.5f || EcoBuildingCatalog.Find(buildingId) < 0) return "";
+            RepairCost(out int metal, out int plastic);
+            return "\n" + (integrity <= 0f ? "BOZUK, çalışmıyor" : "Hasarlı • Sağlamlık %" + integrity.ToString("0"))
+                + "\n" + EcoKeys.Tag(EcoKeys.Action.Toggle) + " Tamir et • " + metal + " metal, " + plastic + " plastik";
+        }
+    }
+    /// <summary>Why a broken structure refuses a pipe or a cable, with what to do about it.</summary>
+    public string BrokenReason
+    {
+        get
+        {
+            RepairCost(out int metal, out int plastic);
+            return EcoBuildingCatalog.Entries[EcoBuildingCatalog.Find(buildingId)].Name + " bozuk. Önce tamir et: üstüne gel, "
+                + EcoKeys.Tag(EcoKeys.Action.Toggle) + " (" + metal + " metal, " + plastic + " plastik).";
+        }
+    }
+    public const float RepairReach = 5f;
+    /// <summary>[T] outside build mode: the structure under the cursor when it needs it, otherwise the worst one in reach.</summary>
+    public static bool RepairNearby(PlayerWeaponSystem owner, EcoStructure aimed)
+    {
+        if (owner == null || !owner.CanOperate) return false;
+        float Gap(EcoStructure s)
+        {
+            var body = s.GetComponentInChildren<Collider>();
+            return Vector3.Distance(owner.transform.position, body != null ? body.bounds.ClosestPoint(owner.transform.position) : s.transform.position);
+        }
+        EcoStructure best = null;
+        if (aimed != null && aimed.integrity < 99.5f && Gap(aimed) <= RepairReach) best = aimed;
+        else
+            foreach (var s in Active)
+                if (s != null && s.integrity < 99.5f && EcoBuildingCatalog.Find(s.buildingId) >= 0 && Gap(s) <= RepairReach && (best == null || s.integrity < best.integrity)) best = s;
+        if (best == null) { owner.ShowFeedback("Yakında tamir gereken yapı yok."); return false; }
+        return best.Repair(owner);
+    }
     public bool Repair(PlayerWeaponSystem owner)
     {
         int index = EcoBuildingCatalog.Find(buildingId);
-        if (owner == null || index < 0 || integrity >= 100f) return false;
+        if (owner == null || index < 0) return false;
+        if (integrity >= 100f) { owner.ShowFeedback("Bu yapı sağlam, tamir gerekmiyor."); return false; }
         var entry = EcoBuildingCatalog.Entries[index];
         RepairCost(out int metal, out int plastic);
-        if (!owner.TrySpendMaterials(metal, plastic)) return false;
+        if (!owner.TrySpendMaterials(metal, plastic)) { owner.ShowFeedback("Tamir için " + metal + " metal ve " + plastic + " plastik gerekiyor."); return false; }
         integrity = 100;
+        EcoWorkFx.Sparkle(transform.position + Vector3.up * 1.6f, EcoWorkFx.Gold, 18);
+        EcoFloatingText.Show(transform.position + Vector3.up * 2.6f, "TAMİR EDİLDİ", EcoWorkFx.Clean, 2f, 1f, 36f);
         if (power != null) power.condition = 1;
         owner.ShowFeedback(entry.Name + " onarıldı."); return true;
     }

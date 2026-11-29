@@ -44,6 +44,7 @@ public sealed class EcoRecyclingFacility : MonoBehaviour
         Collect(owner); owner.ReturnRawResources(rawMetal, rawPlastic, rawOrganic);
         rawMetal = rawPlastic = rawOrganic = 0; workProgress = 0;
     }
-    public string Describe() => "Geri dönüşüm tesisi • " + (Operational ? "" + EcoKeys.Tag(EcoKeys.Action.Interact) + " Atık bırak / ürün al" : "Tamir gerekiyor")
+    public string Describe() => "Geri dönüşüm tesisi • " + (Operational ? "" + EcoKeys.Tag(EcoKeys.Action.Interact) + " Atık bırak / ürün al" : "Devre dışı")
+        + (Operational && RawCount > 0 && GetComponent<EcoPowerNode>().DeliveredPower <= 0f ? "\nElektrik gelmiyor: üretici veya dolu batarya bağla" : "")
         + "\nBekleyen " + RawCount + " • Hazır " + ReadyCount + " • İşlem " + GetComponent<EcoPowerNode>().DeliveredPower.ToString("0.0") + "/sn";
 }

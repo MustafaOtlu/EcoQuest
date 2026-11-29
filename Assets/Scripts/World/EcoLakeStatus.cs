@@ -215,16 +215,35 @@ public sealed class EcoLakeStatus : MonoBehaviour
                 if (p != null && p.Operational && p.kind == EcoWaterNode.Kind.Purifier && EcoWaterGrid.AreConnected(n, p, EcoWaterNode.Fluid.Dirty))
                 { if (!piped || p.returnToLake) { pump = n; purifier = p; } piped = true; }
         }
-        if (pump == null) return "Kıyıya su pompası kur";
-        if (purifier == null) return "Pompadan arıtmaya kirli su borusu çek";
+        if (pump == null) return Fix(Broken(EcoWaterNode.Kind.Intake, lake)) ?? "Kıyıya su pompası kur (borusuz, suyu kendi çeker)";
+        if (purifier == null) return Fix(Broken(EcoWaterNode.Kind.Purifier, lake)) ?? "Pompadan arıtmaya kirli su borusu çek";
         foreach (var t in EcoWaterNode.Active)
             if (t != null && t.Operational && t.kind == EcoWaterNode.Kind.Tank && EcoWaterGrid.AreConnected(purifier, t, EcoWaterNode.Fluid.Clean)) tank = true;
+        bool dark = !Powered(pump) && pump.Space > 1f || !Powered(purifier) && purifier.dirtyWater > 1f;
+        if (dark && Fix(BrokenPower(pump.transform.position)) is string repair) return repair;
         if (!Powered(pump) && !Powered(purifier) && !purifier.Returning) return "Pompaya ve arıtmaya elektrik ver";
         if (!purifier.returnToLake) return "Arıtmada göle dönüşü aç " + e;
         if (!Powered(pump) && pump.Space > 1f) return "Pompaya elektrik ver";
         if (!Powered(purifier) && purifier.dirtyWater > 1f) return "Arıtmaya elektrik ver";
-        if (!tank) return "Arıtmadan depoya temiz su borusu çek";
+        if (!tank) return Fix(Broken(EcoWaterNode.Kind.Tank, lake)) ?? "Arıtmadan depoya temiz su borusu çek";
         return "";
+    }
+
+    private static string Fix(EcoStructure s) => s == null ? null : "Bozuk tesisi " + EcoKeys.Tag(EcoKeys.Action.Toggle) + " ile tamir et: " + EcoBuildingCatalog.Entries[EcoBuildingCatalog.Find(s.buildingId)].Name;
+    /// <summary>A water building of this kind that stands by the lake but has been knocked out.</summary>
+    public static EcoStructure Broken(EcoWaterNode.Kind kind, EcoRegion lake)
+    {
+        foreach (var n in EcoWaterNode.Active)
+            if (n != null && n.kind == kind && n.TryGetComponent<EcoStructure>(out var s) && s.integrity <= 0f && EcoBuildingCatalog.Find(s.buildingId) >= 0
+                && (n.SourceRegion == lake || EcoRegion.At(n.transform.position) == lake || Vector3.Distance(n.transform.position, lake.transform.position) < 45f)) return s;
+        return null;
+    }
+    private static EcoStructure BrokenPower(Vector3 near)
+    {
+        foreach (var s in EcoStructure.Active)
+            if (s != null && s.playerBuilt && s.integrity <= 0f && (s.buildingId == "solar" || s.buildingId == "wind" || s.buildingId == "battery" || s.buildingId == "hydro")
+                && Vector3.Distance(s.transform.position, near) < 45f) return s;
+        return null;
     }
 
     private static bool Powered(EcoWaterNode n) => n.TryGetComponent<EcoPowerNode>(out var power) && power.DeliveredPower > 0f;

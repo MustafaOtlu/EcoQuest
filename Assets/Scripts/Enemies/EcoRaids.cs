@@ -78,7 +78,7 @@ public sealed class EcoRaids : MonoBehaviour
             if (raid.structure == null) { raids.RemoveAt(i); continue; }
             if (raid.structure.integrity <= 0f)
             {
-                if (player != null) player.ShowFeedback(NameOf(raid.structure) + " devre dışı kaldı. Yapı modunda tamir et.");
+                if (player != null) player.ShowFeedback(NameOf(raid.structure) + " bozuldu ve durdu. Yanına git, " + EcoKeys.Tag(EcoKeys.Action.Toggle) + " ile tamir et.");
                 raids.RemoveAt(i); continue;
             }
             if (Time.time > raid.until) raids.RemoveAt(i);

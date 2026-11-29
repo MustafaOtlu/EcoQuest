@@ -300,6 +300,8 @@ public sealed class PlayerWeaponSystem : MonoBehaviour
             if (keyboard.digit6Key.wasPressedThisFrame) SelectTool((int)Tool.Flashlight);
             if (EcoKeys.Pressed(EcoKeys.Action.Interact)) Interact();
             if (EcoMarketUI.IsOpen) return;
+            if (EcoKeys.Pressed(EcoKeys.Action.Toggle) && (Builder == null || !Builder.IsBuilding))
+                EcoStructure.RepairNearby(this, Aim(12f, out var broken) ? broken.collider.GetComponentInParent<EcoStructure>() : null);
             if (EcoKeys.Pressed(EcoKeys.Action.Mode)) CycleMode();
             if (EcoKeys.Pressed(EcoKeys.Action.Rotate) && Selected == Tool.SeedGun && !MetalMode) CycleSeed();
             if (EcoKeys.Pressed(EcoKeys.Action.Rotate) && Selected == Tool.Vacuum && HasDirtyWater) { clog = 0; jamUntil = Time.time + 2f; Water = Mathf.Max(0, Water - 2f); Notify("Kirli su hattı temizleniyor…"); }
@@ -956,6 +958,13 @@ public sealed class PlayerWeaponSystem : MonoBehaviour
         if (factory != null) { if (!factory.Filtered) factory.InstallFilter(this); else factory.ConvertToCleanPower(this); return; }
         var market = hit.collider.GetComponentInParent<EcoMarket>();
         if (market != null) { market.Interact(this); return; }
+        // A broken building has no other use: [E] repairs it (what a recycling plant still holds is handed over first).
+        var broken = hit.collider.GetComponentInParent<EcoStructure>();
+        if (broken != null && broken.integrity <= 0f && EcoBuildingCatalog.Find(broken.buildingId) >= 0)
+        {
+            if (broken.TryGetComponent<EcoRecyclingFacility>(out var plant0)) plant0.Collect(this);
+            broken.Repair(this); return;
+        }
         var charger = hit.collider.GetComponentInParent<EcoChargingStation>();
         if (charger != null) { charger.Toggle(this); return; }
         var recycling = hit.collider.GetComponentInParent<EcoRecyclingFacility>();
@@ -1061,14 +1070,16 @@ public sealed class PlayerWeaponSystem : MonoBehaviour
         var market = hit.collider.GetComponentInParent<EcoMarket>();
         if (market != null) return market.Describe();
         var recycling = hit.collider.GetComponentInParent<EcoRecyclingFacility>();
-        if (recycling != null) return recycling.Describe();
+        var structure = hit.collider.GetComponentInParent<EcoStructure>();
+        string damage = structure != null ? structure.DamageLine : "";
+        if (recycling != null) return recycling.Describe() + damage;
         var farm = hit.collider.GetComponentInParent<EcoFarm>();
-        if (farm != null) return farm.Describe();
+        if (farm != null) return farm.Describe() + damage;
         var waterStore = hit.collider.GetComponentInParent<EcoWaterNode>();
-        if (waterStore != null) return waterStore.Describe();
+        if (waterStore != null) return waterStore.Describe() + damage;
         var power = hit.collider.GetComponentInParent<EcoPowerNode>();
         if (power != null)
-            return power.Describe() + (power.kind == EcoPowerNode.Kind.Charger && hit.distance <= 3f
+            return power.Describe() + damage + (power.kind == EcoPowerNode.Kind.Charger && hit.distance <= 3f
                 ? (ChargingStation != null ? "\n" + EcoKeys.Tag(EcoKeys.Action.Interact) + " Şarjı bırak" : "\n" + EcoKeys.Tag(EcoKeys.Action.Interact) + " Silahı şarj et") : "");
         var plant = hit.collider.GetComponentInParent<PlantedSeed>();
         if (plant != null)

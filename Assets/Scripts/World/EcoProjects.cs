@@ -72,7 +72,7 @@ public sealed class EcoProjects : MonoBehaviour
             "Fabrika Gölü'nün girişi kapalı, kendi pompa–arıtma–deposu çalışıyor; su kalitesi en az 70.",
             "Doğu kıyısında tortu ve azalan balık görülüyor.",
             "Sürekli kirli giriş varken yalnız su toplamak sorunu çözmez.",
-            "Giriş sızıntısını kapat; gölden pompa→kirli boru→arıtıcı→temiz boru→depo kur ve göle dönüşü aç.",
+            "Girişi kapat; kıyıya pompa kur (göle boru gerekmez, suyu kendi çeker). Pompa→arıtma kirli boru, arıtma→depo temiz boru. Elektrik ver, arıtmada [E] ile göle dönüşü aç.",
             "Kaynağı azaltma ile arıtma birbirini tamamlar. Depolanan suyu aynı anda göle dönmüş sayamayız.", LakeCheck);
         Add("Ormanı toparla", "Bitki örtüsü ve habitat",
             "Yerel bitki örtüsü en az %60, habitat %50; yangın yok ve sağlıklı ekim var.",
@@ -335,10 +335,18 @@ public sealed class EcoProjects : MonoBehaviour
                 bool intake = water.Any(n => n != null && n.Operational && n.kind == EcoWaterNode.Kind.Intake && n.SourceRegion == lake);
                 bool purifier = water.Any(n => n != null && n.Operational && n.kind == EcoWaterNode.Kind.Purifier && n.SourceRegion == lake);
                 bool tank = water.Any(n => n != null && n.Operational && n.kind == EcoWaterNode.Kind.Tank);
-                if (!intake) Need("intake");
-                if (!purifier) Need("purifier");
-                if (!tank) Need("tank");
-                if (!intake || !purifier || !tank) Lines();
+                // What was knocked out is repaired for a fraction; only what is missing is bought new.
+                void Part(bool works, string id, EcoWaterNode.Kind kind)
+                {
+                    if (works) return;
+                    var broken = lake != null ? EcoLakeStatus.Broken(kind, lake) : null;
+                    if (broken == null) { Need(id); return; }
+                    broken.RepairCost(out int m, out int p); metal += m; plastic += p;
+                }
+                Part(intake, "intake", EcoWaterNode.Kind.Intake);
+                Part(purifier, "purifier", EcoWaterNode.Kind.Purifier);
+                Part(tank, "tank", EcoWaterNode.Kind.Tank);
+                if (EcoWaterPipe.Active.Count(p => p != null && p.playerBuilt) < 2) Lines();
                 break;
             }
             case 3:
@@ -395,6 +403,7 @@ public sealed class EcoProjects : MonoBehaviour
             var lake = Region(EcoRegionInfo.Kind.Lake);
             if (lake != null && !EcoDiscoveries.InletRemediated(lake)) return "Gölü canlandır · kirletici girişi kapat, yanında " + EcoKeys.Tag(EcoKeys.Action.Interact);
         }
+        var lake1 = index == 1 ? Region(EcoRegionInfo.Kind.Lake) : null;
         var (metal, plastic) = MaterialShortfall(index);
         if (plastic > 0 || metal > 0)
         {
@@ -404,7 +413,8 @@ public sealed class EcoProjects : MonoBehaviour
         }
         switch (index)
         {
-            case 1: return "Gölü canlandır · " + EcoKeys.Tag(EcoKeys.Action.Build) + " kıyıya pompa → arıtma → depo kur, göle dönüşü aç";
+            case 1 when lake1 != null && EcoLakeStatus.NextStep(lake1) is { Length: > 0 } todo: return "Gölü canlandır · " + todo;
+            case 1: return project.met ? verifying : "Gölü canlandır · arıtma çalışıyor, su kalitesi " + (lake1 != null ? (100f - lake1.waterPollution).ToString("0") : "?") + "/70";
             case 3: return "Sanayiyi dönüştür · fabrikada " + EcoKeys.Tag(EcoKeys.Action.Interact) + " büyük filtre ve dönüşüm";
             case 5: return "Buzulu koru · istasyonu etkinleştir " + EcoKeys.Tag(EcoKeys.Action.Interact) + ", dünya karbonunu azalt";
             default: return "Proje: " + project.name + " · " + EcoKeys.Tag(EcoKeys.Action.Journal) + " günlük";

@@ -117,7 +117,7 @@ public sealed class EcoBuildController : MonoBehaviour
         if (keys != null && EcoKeys.Pressed(EcoKeys.Action.Toggle))
         {
             var structure = hit.collider.GetComponentInParent<EcoStructure>();
-            if (structure == null || !structure.Repair(weapons)) weapons.ShowFeedback("Tamir gerekmiyor veya malzeme yetersiz.");
+            if (structure != null) structure.Repair(weapons); else weapons.ShowFeedback("Tamir için yapının üstüne gel.");
         }
         if (keys != null && EcoKeys.Pressed(EcoKeys.Action.Dismantle))
         {
@@ -133,14 +133,27 @@ public sealed class EcoBuildController : MonoBehaviour
         {
             var node = hit.collider.GetComponentInParent<EcoWaterNode>();
             Status = (pipeStart == null ? "Önce suyun çıkacağı tesisi seç." : "Şimdi suyun gideceği tesisi seç. X: boruyu sök") + "\n" + EcoKeys.Tag(EcoKeys.Action.Mode) + " Temiz/kirli hat • " + SelectedName;
+            var piped = hit.collider.GetComponentInParent<EcoStructure>();
+            if (piped != null && piped.integrity < 99.5f) Status = piped.RepairHint + (piped.integrity <= 0f ? " • BOZUK" : "") + "\n" + Status;
+            if (node == null && OnWater(hit)) Status = LakeNeedsNoPipe;
+            if (node == null && mouse != null && mouse.leftButton.wasPressedThisFrame)
+                weapons.ShowFeedback(OnWater(hit) ? LakeNeedsNoPipe : piped != null ? "Bu yapıya su borusu bağlanmaz." : "Boru için pompa, arıtma, depo veya tarlaya tıkla.");
             if (node != null && mouse != null && mouse.leftButton.wasPressedThisFrame)
             {
                 if (pipeStart == null)
                 {
+                    if (Broken(node)) return;
+                    // A purifier only gives clean water: the line switches itself instead of refusing the click.
+                    if (!node.CanSend(PipeFluid) && node.CanSend(Other(PipeFluid))) PipeFluid = Other(PipeFluid);
                     if (node.CanSend(PipeFluid)) { pipeStart = node; EcoBuildFx.Sparks(node.SocketPosition, EcoBuildFx.SparkColor, 8); }
-                    else weapons.ShowFeedback("Bu tesis seçili su türünü dışarı vermez.");
+                    else weapons.ShowFeedback(node.kind == EcoWaterNode.Kind.Farm ? "Tarla su vermez; boruyu depodan tarlaya çek." : "Bu tesis seçili su türünü dışarı vermez.");
                 }
-                else if (TryConnectPipe(pipeStart, node, PipeFluid)) pipeStart = null;
+                else
+                {
+                    var fluid = PipeFluid;
+                    if (pipeStart != node && !node.CanReceive(fluid) && node.CanReceive(Other(fluid)) && pipeStart.CanSend(Other(fluid))) fluid = Other(fluid);
+                    if (TryConnectPipe(pipeStart, node, fluid)) { pipeStart = null; PipeFluid = fluid; }
+                }
             }
             return;
         }
@@ -148,8 +161,11 @@ public sealed class EcoBuildController : MonoBehaviour
         {
             var node = hit.collider.GetComponentInParent<EcoPowerNode>();
             Status = cableStart == null ? "İlk elektrik bağlantı noktasını seç." : "İkinci noktayı seç • X: aradaki kabloyu sök";
+            var wired = hit.collider.GetComponentInParent<EcoStructure>();
+            if (wired != null && wired.integrity < 99.5f) Status = wired.RepairHint + (wired.integrity <= 0f ? " • BOZUK" : "") + "\n" + Status;
             if (node != null && mouse != null && mouse.leftButton.wasPressedThisFrame)
             {
+                if (cableStart == null && Broken(node)) return;
                 if (cableStart == null) { cableStart = node; EcoBuildFx.Sparks(node.SocketPosition, EcoBuildFx.SparkColor, 8); }
                 else if (TryConnect(cableStart, node)) cableStart = null;
             }
@@ -196,6 +212,24 @@ public sealed class EcoBuildController : MonoBehaviour
             previewMaterial.SetColor("_BaseColor", color);
         }
         if (valid && click) TryPlace(Selection, position, rotation);
+    }
+    private static string LakeNeedsNoPipe => "Göle boru bağlanmaz: kıyıdaki pompa suyu kendisi çeker, arıtma da " + EcoKeys.Tag(EcoKeys.Action.Interact)
+        + " ile göle kendisi döker.\nBoru sırası: pompa → arıtma → depo.";
+    private static EcoWaterNode.Fluid Other(EcoWaterNode.Fluid fluid) => fluid == EcoWaterNode.Fluid.Clean ? EcoWaterNode.Fluid.Dirty : EcoWaterNode.Fluid.Clean;
+    private static bool OnWater(RaycastHit hit)
+    {
+        if (hit.collider.GetComponentInParent<WeaponWaterSource>() != null || hit.collider.GetComponentInParent<EcoPondBasin>() != null) return true;
+        foreach (var pond in FindObjectsByType<WeaponWaterSource>(FindObjectsSortMode.None))
+            if (pond.shoreRadius > 0f && Vector3.ProjectOnPlane(hit.point - pond.transform.position, Vector3.up).magnitude < pond.shoreRadius) return true;
+        return false;
+    }
+    /// <summary>Says why a broken structure takes no pipe or cable; true when it is broken.</summary>
+    private bool Broken(Component part)
+    {
+        var structure = part != null ? part.GetComponentInParent<EcoStructure>() : null;
+        if (structure == null || structure.integrity > 0f || EcoBuildingCatalog.Find(structure.buildingId) < 0) return false;
+        weapons.ShowFeedback(structure.BrokenReason);
+        return true;
     }
     private bool Aim(out RaycastHit nearest)
     {
@@ -272,7 +306,9 @@ public sealed class EcoBuildController : MonoBehaviour
     }
     public bool TryConnect(EcoPowerNode a, EcoPowerNode b)
     {
-        if (!IsBuilding || !weapons.CanOperate || a == null || b == null || a == b || !a.Operational || !b.Operational) return false;
+        if (!IsBuilding || !weapons.CanOperate || a == null || b == null || a == b) return false;
+        if (Broken(a) || Broken(b)) return false;
+        if (!a.Operational || !b.Operational) { weapons.ShowFeedback("Bu nokta devre dışı."); return false; }
         if (EcoPowerCable.Active.Any(c => c != null && ((c.a == a && c.b == b) || (c.b == a && c.a == b)))) { weapons.ShowFeedback("Bu iki nokta zaten bağlı."); return false; }
         float length = Vector3.Distance(a.SocketPosition, b.SocketPosition);
         if (length > 15f || Vector3.Distance(transform.position, b.transform.position) > Reach) { weapons.ShowFeedback("Bağlantı mesafesi fazla."); return false; }
@@ -291,12 +327,17 @@ public sealed class EcoBuildController : MonoBehaviour
     }
     public bool TryConnectPipe(EcoWaterNode from, EcoWaterNode to, EcoWaterNode.Fluid fluid)
     {
+        if (IsBuilding && weapons.CanOperate && (Broken(from) || Broken(to))) return false;
         if (!IsBuilding || !weapons.CanOperate || from == null || to == null || from == to || !from.CanSend(fluid) || !to.CanReceive(fluid))
-        { weapons?.ShowFeedback("Bu yönde veya bu su türüyle boru bağlanamaz."); return false; }
+        {
+            weapons?.ShowFeedback(to != null && to.kind == EcoWaterNode.Kind.Intake ? "Pompaya su girmez: boruya pompadan başla, arıtmaya bitir." : "Bu yönde veya bu su türüyle boru bağlanamaz.");
+            return false;
+        }
         if (EcoWaterPipe.Active.Any(p => p != null && p.from == from && p.to == to && p.fluid == fluid))
         { weapons.ShowFeedback("Bu su hattı zaten bağlı."); return false; }
         float length = Vector3.Distance(from.SocketPosition, to.SocketPosition);
-        if (length > 15 || Vector3.Distance(transform.position, to.transform.position) > Reach) return false;
+        if (length > 15) { weapons.ShowFeedback("Boru en çok 15 m olur, bu iki tesis " + length.ToString("0") + " m aralıklı. Tesisi yakına kur."); return false; }
+        if (Vector3.Distance(transform.position, to.transform.position) > Reach) { weapons.ShowFeedback("Gideceği tesise biraz yaklaş."); return false; }
         int cost = Mathf.CeilToInt(length) * 2;
         if (!weapons.TrySpendMaterials(0, cost)) { weapons.ShowFeedback("Boru için " + cost + " plastik gerekiyor."); return false; }
         var go = new GameObject("Player water pipe"); var pipe = go.AddComponent<EcoWaterPipe>();
