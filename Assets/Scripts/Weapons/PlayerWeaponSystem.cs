@@ -98,7 +98,8 @@ public sealed class PlayerWeaponSystem : MonoBehaviour
         Changed?.Invoke(); return true;
     }
     [field: SerializeField] public int Compost { get; private set; }
-    public string Feedback { get; private set; }
+    // The jam notice counts down by itself while it is on screen (GDD v5 §21, "Geri bildirim 25").
+    public string Feedback { get => jamShown ? JamText : feedback; private set => feedback = value; }
     public float FeedbackUntil { get; private set; }
     public event Action Changed;
     public event Action<string> Scanned;
@@ -200,6 +201,30 @@ public sealed class PlayerWeaponSystem : MonoBehaviour
     private float progress;
     private bool dirtyWater;
     private float jamUntil, clog;
+    private string feedback;
+    private bool jamShown, flushing;
+    private const string JamMessage = "Araç tıkandı", FlushMessage = "Kirli su hattı temizleniyor";
+    private const float JamSeconds = 8f, FlushSeconds = 2f;
+    private string JamText
+    {
+        get
+        {
+            float left = jamUntil - Time.time;
+            if (left <= 0f) return "Hat açıldı • Araç yeniden çalışıyor.";
+            string seconds = Mathf.CeilToInt(left) + " sn";
+            if (flushing) return FlushMessage + " • " + seconds;
+            return JamMessage + " (kirli su) • " + seconds + " sonra açılır"
+                + (Selected == Tool.Vacuum && HasDirtyWater && left > FlushSeconds ? " • Hemen temizle: " + EcoKeys.Tag(EcoKeys.Action.Rotate) : "");
+        }
+    }
+    // It used to jam forever: once the dirty water was gone there was no way left to clear it.
+    private void AddClog(float seconds)
+    {
+        if (!dirtyWater) return;
+        clog += seconds * 0.1f;
+        if (clog < 1f) return;
+        clog = 0f; flushing = false; jamUntil = Time.time + JamSeconds; Notify(JamMessage);
+    }
     [SerializeField] private string sessionKey = "EcoQuest.Session";
 
     private void Start()
@@ -304,7 +329,14 @@ public sealed class PlayerWeaponSystem : MonoBehaviour
                 EcoStructure.RepairNearby(this, Aim(12f, out var broken) ? broken.collider.GetComponentInParent<EcoStructure>() : null);
             if (EcoKeys.Pressed(EcoKeys.Action.Mode)) CycleMode();
             if (EcoKeys.Pressed(EcoKeys.Action.Rotate) && Selected == Tool.SeedGun && !MetalMode) CycleSeed();
-            if (EcoKeys.Pressed(EcoKeys.Action.Rotate) && Selected == Tool.Vacuum && HasDirtyWater) { clog = 0; jamUntil = Time.time + 2f; Water = Mathf.Max(0, Water - 2f); Notify("Kirli su hattı temizleniyor…"); }
+            if (EcoKeys.Pressed(EcoKeys.Action.Rotate) && Selected == Tool.Vacuum && HasDirtyWater) 
+            {
+                if (!flushing || Time.time >= jamUntil)
+                {
+                    clog = 0; flushing = true; jamUntil = Time.time < jamUntil ? Mathf.Min(jamUntil, Time.time + FlushSeconds) : Time.time + FlushSeconds;
+                    Water = Mathf.Max(0, Water - 2f); Notify(FlushMessage);
+                }
+            }
             if (EcoKeys.Pressed(EcoKeys.Action.Rotate) && Selected == Tool.Recycler)
             {
                 if (!TryFertilize()) RecycleInventory();
@@ -364,7 +396,7 @@ public sealed class PlayerWeaponSystem : MonoBehaviour
         if (Selected == Tool.SeedGun) { FireSeedGun(); return; }
         if (Selected == Tool.Vacuum) AutoSelectMode();
         float cost = (Selected == Tool.Recycler ? 1f * Upgrades.RecyclerElectricity : (Mode == VacuumMode.Disperse ? 3f : Mode == VacuumMode.Water ? 1f : 2f) * Upgrades.VacuumElectricity) * deltaTime;
-        if (Energy < cost || Time.time < jamUntil) { ResetProcessing(); Notify(Time.time < jamUntil ? "Silah tıkandı, kısa süre bekle." : "Elektrik yetersiz. Şarj istasyonuna bağlan."); return; }
+        if (Energy < cost || Time.time < jamUntil) { ResetProcessing(); Notify(Time.time < jamUntil ? JamMessage : "Elektrik yetersiz. Şarj istasyonuna bağlan."); return; }
         // A transfer moves the accepted volume once; it must precede the ordinary 2 SB/s watering drain.
         if (Selected == Tool.Vacuum && TryUseWaterBody(deltaTime, cost)) return;
         if (Selected == Tool.Vacuum && Mode == VacuumMode.Water && Water < 2f * deltaTime) { Notify("Su bitti. Vakumu göle ya da su deposuna tut, kendiliğinden dolar."); return; }
@@ -372,7 +404,7 @@ public sealed class PlayerWeaponSystem : MonoBehaviour
         if (Selected == Tool.Vacuum && Mode == VacuumMode.Water)
         {
             Water = Mathf.Max(0, Water - 2f * deltaTime);
-            if (dirtyWater) { clog += deltaTime * 0.1f; if (clog >= 1f) jamUntil = float.PositiveInfinity; }
+            AddClog(deltaTime);
         }
         float range = Selected == Tool.Recycler ? 5f : (Mode == VacuumMode.Water ? 6f : 5f) + Upgrades.VacuumRangeBonus;
         ToolAreaTargeting.ResourcePick areaPick;
@@ -584,7 +616,7 @@ public sealed class PlayerWeaponSystem : MonoBehaviour
         if (Selected == Tool.SeedGun && MetalAmmo <= 0)
         { reason = "Demir top bitti • Saldırı durdu"; return false; }
         if (Time.time < jamUntil)
-        { reason = "Araç tıkandı • Saldırı durdu"; return false; }
+        { reason = JamMessage; return false; }
         if (Selected == Tool.Vacuum && Mode == VacuumMode.Water && (Water <= 0 || Water < 2f * seconds))
         { reason = "Su bitti • Saldırı durdu"; return false; }
         return true;
@@ -602,7 +634,7 @@ public sealed class PlayerWeaponSystem : MonoBehaviour
         if (Selected == Tool.Vacuum && Mode == VacuumMode.Water)
         {
             Water = Mathf.Max(0, Water - 2f * seconds);
-            if (dirtyWater) { clog += seconds * 0.1f; if (clog >= 1f) jamUntil = float.PositiveInfinity; }
+            AddClog(seconds);
         }
         Vector3 at = ToolAreaTargeting.EnemyPoint(combatTarget);
         ShowStream(at, true, (AimOrigin - at).normalized, seconds, combatTarget.GetComponent<Collider>());
@@ -1104,6 +1136,8 @@ public sealed class PlayerWeaponSystem : MonoBehaviour
     {
         float seconds = Mathf.Clamp(text.Length / 14f, 3f, 9f);
         if (text.StartsWith("Çocuk")) seconds = Mathf.Min(12f, seconds * 1.5f);
+        jamShown = Time.time < jamUntil && (text == JamMessage || text == FlushMessage);
+        if (jamShown) seconds = jamUntil - Time.time + 1.5f;
         Feedback = text; FeedbackUntil = Time.time + seconds;
     }
     private void Scan()

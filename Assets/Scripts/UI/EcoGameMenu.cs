@@ -16,6 +16,13 @@ public sealed class EcoGameMenu : MonoBehaviour
     private int listening = -1;
     private Vector2 scroll;
     private string keyNotice = "";
+    /// <summary>A slot name is being typed: game keys must not react to its letters.</summary>
+    public static bool Typing { get; private set; }
+    private string naming, nameText = "";
+    private bool focusName;
+    private GUIStyle nameField;
+    private void StopNaming() { if (naming != null) GUIUtility.keyboardControl = 0; naming = null; Typing = false; }
+    private void OnDisable() { naming = null; Typing = false; }
 
     private void Start()
     {
@@ -63,6 +70,7 @@ public sealed class EcoGameMenu : MonoBehaviour
         var keyboard = Keyboard.current;
         if (keyboard == null || !keyboard.escapeKey.wasPressedThisFrame || !PlayerController.Paused || EcoUIFlow.EscapeConsumed) return;
         if (EcoSurvey.Current != null && EcoSurvey.Current.IsOpen) return;
+        if (naming != null) { naming = null; Typing = false; EcoUIFlow.ConsumeEscape(); return; }
         if (screen == Screen_.Keys && listening >= 0) { listening = -1; EcoUIFlow.ConsumeEscape(); return; }
         if (screen == Screen_.Slots || screen == Screen_.Settings || screen == Screen_.Keys) { Back(); EcoUIFlow.ConsumeEscape(); }
         else if (screen == Screen_.Main) EcoUIFlow.ConsumeEscape();
@@ -70,14 +78,14 @@ public sealed class EcoGameMenu : MonoBehaviour
 
     private void OnGUI()
     {
-        if (!PlayerController.Paused) { if (screen != Screen_.Pause) screen = Screen_.Pause; listening = -1; return; }
+        if (!PlayerController.Paused) { if (screen != Screen_.Pause) screen = Screen_.Pause; listening = -1; naming = null; Typing = false; return; }
         if (EcoExpertDemo.PanelOpen) return; // the expert demo list is drawn instead of the title menu
         if (EcoSurvey.Current != null && EcoSurvey.Current.IsOpen) return; // the survey opened from here sits on top; the menu returns when it closes
         if (screen == Screen_.Main && EcoTitleMenu.Active) return; // drawn in 3D by EcoTitleMenu
         EcoTheme.Begin();
         string heading = screen == Screen_.Main ? "EcoQuest" : screen == Screen_.Settings ? "Ayarlar" : screen == Screen_.Keys ? "Tuş atamaları"
             : screen == Screen_.Slots ? "Kayıtlar" : "Duraklatıldı";
-        string sub = screen == Screen_.Main ? "Kirlenen mahalleyi birlikte toparla." : screen == Screen_.Slots ? "Hızlı, elle ve final öncesi kayıtlar." : screen == Screen_.Settings ? "Arayüz, erişilebilirlik ve ses."
+        string sub = screen == Screen_.Main ? "Kirlenen mahalleyi birlikte toparla." : screen == Screen_.Slots ? "Elle ve hızlı kayıtlara isim verebilirsin." : screen == Screen_.Settings ? "Arayüz, erişilebilirlik ve ses."
             : screen == Screen_.Keys ? "Değiştirmek için tıkla, sonra yeni tuşa bas." : "Dünya durdu. Devam etmek için Esc." + LastSaveNote();
         var r = EcoTheme.Window(620f, screen == Screen_.Settings || screen == Screen_.Keys ? 720f : screen == Screen_.Slots ? 680f : screen == Screen_.Pause ? 530f : 486f, heading, sub, screen == Screen_.Main ? "yep" : screen == Screen_.Settings ? "ui_gear" : screen == Screen_.Keys ? "ui_help" : screen == Screen_.Slots ? "calendar" : "ui_pause");
         float x = r.x + 40f, w = r.width - 80f, y = r.y + 110f;
@@ -160,14 +168,19 @@ public sealed class EcoGameMenu : MonoBehaviour
         if (Time.unscaledTime >= nextSlotScan) { nextSlotScan = Time.unscaledTime + 1f; slots = save.GetSlots(); }
         const float height = 64f;
         float w = BeginRows(view, slots.Length * height);
-        float actionWidth = Mathf.Min(86f, w * 0.24f);
-        float loadX = w - actionWidth - 6f, saveX = loadX - actionWidth - 6f;
+        float actionWidth = Mathf.Min(78f, w * 0.2f);
+        float loadX = w - actionWidth - 6f, saveX = loadX - actionWidth - 6f, nameX = saveX - actionWidth - 6f;
         for (int i = 0; i < slots.Length; i++)
         {
             var s = slots[i]; float y = i * height;
             GUI.Box(new Rect(0f, y, w, height - 5f), GUIContent.none, EcoTheme.Card);
-            GUI.Label(new Rect(10f, y + 3f, saveX - 18f, 25f), s.Name, EcoTheme.Body);
-            GUI.Label(new Rect(10f, y + 28f, saveX - 18f, 28f), s.Exists ? s.Detail : "Boş", EcoTheme.Muted);
+            if (naming == s.Id) { DrawNaming(new Rect(0f, y, w, height - 5f), save, s.Id); continue; }
+            bool renamable = EcoWorldSave.Renamable(s.Id);
+            float textWidth = (renamable ? nameX : saveX) - 16f;
+            GUI.Label(new Rect(10f, y + 3f, textWidth, 25f), s.Name, EcoTheme.Body);
+            GUI.Label(new Rect(10f, y + 28f, textWidth, 28f), s.Exists ? s.Detail : "Boş", EcoTheme.Muted);
+            if (renamable && GUI.Button(new Rect(nameX, y + 11f, actionWidth, 36f), "İsim", EcoTheme.Button))
+            { naming = s.Id; nameText = s.CustomName; Typing = focusName = true; }
             GUI.enabled = s.Id.StartsWith("manual-") && back == Screen_.Pause;
             if (GUI.Button(new Rect(saveX, y + 11f, actionWidth, 36f), "Kaydet", EcoTheme.Button))
             { save.SaveManual(int.Parse(s.Id.Substring(7))); nextSlotScan = 0f; }
@@ -177,6 +190,25 @@ public sealed class EcoGameMenu : MonoBehaviour
             GUI.enabled = true;
         }
         GUI.EndScrollView();
+    }
+
+    private void DrawNaming(Rect row, EcoWorldSave save, string id)
+    {
+        var e = Event.current;
+        bool enter = e.type == EventType.KeyDown && (e.keyCode == KeyCode.Return || e.keyCode == KeyCode.KeypadEnter);
+        if (nameField == null)
+        {
+            nameField = new GUIStyle(GUI.skin.textField) { alignment = TextAnchor.MiddleLeft, padding = new RectOffset(10, 10, 4, 4), clipping = TextClipping.Clip };
+            nameField.normal.textColor = nameField.hover.textColor = nameField.focused.textColor = Color.white;
+        }
+        nameField.fontSize = EcoTheme.Body.fontSize; nameField.font = EcoTheme.Body.font;
+        const float button = 92f;
+        GUI.SetNextControlName("slot name");
+        nameText = GUI.TextField(new Rect(row.x + 10f, row.y + 11f, row.width - 2f * button - 34f, 36f), nameText, EcoWorldSave.NameLength, nameField);
+        if (focusName && e.type == EventType.Repaint) { GUI.FocusControl("slot name"); focusName = false; }
+        bool accept = GUI.Button(new Rect(row.xMax - 2f * button - 14f, row.y + 11f, button, 36f), "Tamam", EcoTheme.PrimaryButton);
+        if (accept || enter) { save.RenameSlot(id, nameText); nextSlotScan = 0f; if (enter) e.Use(); StopNaming(); }
+        if (GUI.Button(new Rect(row.xMax - button - 8f, row.y + 11f, button, 36f), "Vazgeç", EcoTheme.Button)) StopNaming();
     }
 
     private void DrawSettings(Rect view)
@@ -272,12 +304,12 @@ public sealed class EcoGameMenu : MonoBehaviour
     private void Go(Screen_ target, Screen_ from)
     {
         if (from == Screen_.Main || from == Screen_.Pause) root = from;
-        back = from; screen = target; nextSlotScan = 0f; scroll = Vector2.zero; keyNotice = "";
+        StopNaming(); back = from; screen = target; nextSlotScan = 0f; scroll = Vector2.zero; keyNotice = "";
     }
     // Keys sits under Settings; leaving it must restore Settings' own way back, or Settings' "Geri" returned to itself.
     private void Back()
     {
-        listening = -1; scroll = Vector2.zero;
+        StopNaming(); listening = -1; scroll = Vector2.zero;
         if (screen == Screen_.Keys) { screen = Screen_.Settings; back = root; }
         else screen = back;
     }

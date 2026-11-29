@@ -39,7 +39,7 @@ public static class EcoKeys
     public static bool Pressed(Action action)
     {
         var board = Keyboard.current;
-        return !EcoUIFlow.PanelFreezesWorld && board != null && board[Get(action)].wasPressedThisFrame;
+        return !EcoGameMenu.Typing && !EcoUIFlow.PanelFreezesWorld && board != null && board[Get(action)].wasPressedThisFrame;
     }
     public static bool Held(Action action) { var board = Keyboard.current; return board != null && board[Get(action)].isPressed; }
 

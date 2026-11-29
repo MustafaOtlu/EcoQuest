@@ -30,7 +30,7 @@ public sealed class EcoWorldSave : MonoBehaviour
 
     public sealed class SlotInfo
     {
-        public string Id, Name, SavedAt, Detail;
+        public string Id, Name, CustomName, SavedAt, Detail;
         public bool Exists, CanLoad, IsBackup;
         public int Day;
     }
@@ -219,7 +219,7 @@ public sealed class EcoWorldSave : MonoBehaviour
         var ids = File.Exists(PathFor("pre-finale")) || File.Exists(PathFor("pre-finale") + ".bak") ? Slots.Concat(new[] { "pre-finale" }) : Slots;
         return ids.Select(id =>
         {
-            var info = new SlotInfo { Id = id, Name = SlotName(id), Exists = File.Exists(PathFor(id)) || File.Exists(PathFor(id) + ".bak"), Detail = "Boş slot", SavedAt = "" };
+            var info = new SlotInfo { Id = id, Name = DisplayName(id), CustomName = CustomName(id), Exists = File.Exists(PathFor(id)) || File.Exists(PathFor(id) + ".bak"), Detail = "Boş slot", SavedAt = "" };
             if (!info.Exists) return info;
             if (!TryRead(id, out var envelope, out var snapshot, out var reason)) { info.Detail = reason; return info; }
             if (EcoValleyAssembler.Current != null && string.IsNullOrEmpty(snapshot.layout)) { info.Detail = "Eski sabit harita kaydı · açılamaz"; return info; }
@@ -248,7 +248,7 @@ public sealed class EcoWorldSave : MonoBehaviour
             if (File.Exists(path)) File.Replace(temporary, path, backup);
             else File.Move(temporary, path);
             LastSavedAt = envelope.savedAt;
-            if (!quiet) Say(SlotName(slot) + " kaydedildi • Dünya ve envanter aynı anda."); else EcoSaveBadge.Show("Otomatik kaydedildi"); // GDD v5 §21, "Geri bildirim 14"
+            if (!quiet) Say(DisplayName(slot) + " kaydedildi • Dünya ve envanter aynı anda."); else EcoSaveBadge.Show("Otomatik kaydedildi"); // GDD v5 §21, "Geri bildirim 14"
             return true;
         }
         catch (Exception error) when (error is IOException || error is UnauthorizedAccessException || error is ArgumentException || error is InvalidOperationException || error is TargetInvocationException)
@@ -612,6 +612,48 @@ public sealed class EcoWorldSave : MonoBehaviour
     private static bool ValidSlot(string id) => id == "pre-finale" || Array.IndexOf(Slots, id) >= 0;
     private static string SlotName(string id) => id.StartsWith("manual-", StringComparison.Ordinal) ? "Elle kayıt " + id.Substring(7)
         : id.StartsWith("auto-", StringComparison.Ordinal) ? "Otomatik kayıt " + id.Substring(5) : id == "pre-finale" ? "Final öncesi" : "Hızlı kayıt";
+    // Player-given slot names (GDD v5 §21, "Geri bildirim 25") live beside the saves, so renaming never rewrites a save
+    // and saving over a slot keeps its name.
+    public const int NameLength = 22;
+    private Dictionary<string, string> names;
+    private string NamesPath => Path.Combine(SaveDirectory, "slot-names.txt");
+    public static bool Renamable(string id) => id == "quick" || id.StartsWith("manual-", StringComparison.Ordinal);
+    private string CustomName(string id)
+    {
+        if (names == null)
+        {
+            names = new Dictionary<string, string>();
+            try
+            {
+                if (File.Exists(NamesPath))
+                    foreach (string line in File.ReadAllLines(NamesPath, Encoding.UTF8))
+                    {
+                        int cut = line.IndexOf('=');
+                        if (cut > 0 && cut < line.Length - 1) names[line.Substring(0, cut)] = line.Substring(cut + 1);
+                    }
+            }
+            catch (Exception error) when (error is IOException || error is UnauthorizedAccessException) { }
+        }
+        return names.TryGetValue(id, out string name) ? name : "";
+    }
+    private string DisplayName(string id) { string name = CustomName(id); return name.Length > 0 ? name : SlotName(id); }
+    /// <summary>An empty name brings the slot's own name back.</summary>
+    public bool RenameSlot(string id, string name)
+    {
+        if (!ValidSlot(id) || !Renamable(id)) return false;
+        CustomName(id);
+        name = new string((name ?? "").Where(c => !char.IsControl(c)).ToArray()).Trim();
+        if (name.Length > NameLength) name = name.Substring(0, NameLength);
+        if (name.Length == 0 || name == SlotName(id)) names.Remove(id); else names[id] = name;
+        try
+        {
+            Directory.CreateDirectory(SaveDirectory);
+            File.WriteAllLines(NamesPath, names.Select(n => n.Key + "=" + n.Value).ToArray(), Encoding.UTF8);
+            return true;
+        }
+        catch (Exception error) when (error is IOException || error is UnauthorizedAccessException)
+        { Say("Kayıt adı yazılamadı. " + error.Message); return false; }
+    }
     private static string Digest(string text)
     { using (var sha = SHA256.Create()) return Convert.ToBase64String(sha.ComputeHash(Encoding.UTF8.GetBytes(text))); }
     private void Say(string text)
