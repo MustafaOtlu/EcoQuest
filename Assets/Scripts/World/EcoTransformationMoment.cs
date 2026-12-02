@@ -19,15 +19,6 @@ public sealed class EcoTransformationMoment : MonoBehaviour
     public bool snapshotTaken;
 
     private const float Duration = 5.5f, SkipGrace = 0.4f;
-    private static readonly string[] ChildLines =
-    {
-        "Işıklarımız artık güneşten ve rüzgârdan geliyor!",
-        "Göl artık kokmuyor, balıklar geri geliyor!",
-        "Ormandan yeniden kuş sesleri geliyor!",
-        "Bacalardan kara duman çıkmıyor, nefes almak kolaylaştı!",
-        "Rüzgâr dursa da güneş batsa da ışıklarımız sönmüyor!",
-        "Buzul artık erimiyor, dağ yine beyaz!"
-    };
 
     private EcoProjects projects;
     private bool playing, usesCamera, preview;
@@ -281,10 +272,8 @@ public sealed class EcoTransformationMoment : MonoBehaviour
         small ??= new GUIStyle(EcoTheme.Body) { alignment = TextAnchor.MiddleCenter, wordWrap = true };
         float width = Mathf.Min(760f, EcoTheme.Width - 40f);
         string title = (preview ? "ÖNİZLEME · " : "DÖNÜŞÜM · ") + (projects != null && index < projects.All.Count ? EcoUI.Upper(projects.All[index].name) : "");
-        string child = "Çocuk: \"" + ChildLines[index] + "\"";
         float h1 = small.CalcHeight(new GUIContent(line1), width - 60f), h2 = line2.Length > 0 ? small.CalcHeight(new GUIContent(line2), width - 60f) : 0f;
-        float h3 = small.CalcHeight(new GUIContent(child), width - 60f);
-        float height = 30f + 36f + 10f + h1 + (h2 > 0f ? 4f + h2 : 0f) + 12f + h3 + 30f + 26f;
+        float height = 30f + 36f + 10f + h1 + (h2 > 0f ? 4f + h2 : 0f) + 12f + 30f + 18f;
         // Lower third: the place itself stays visible in the middle of the screen.
         var box = new Rect((EcoTheme.Width - width) * 0.5f, Mathf.Max(110f, EcoTheme.Height - height - 190f), width, height);
         EcoTheme.Panel(box);
@@ -293,7 +282,6 @@ public sealed class EcoTransformationMoment : MonoBehaviour
         GUI.Label(new Rect(box.x + 30f, y, width - 60f, h1), line1, small); y += h1;
         if (h2 > 0f) { y += 4f; GUI.Label(new Rect(box.x + 30f, y, width - 60f, h2), line2, EcoTheme.Muted); y += h2; }
         y += 12f;
-        GUI.Label(new Rect(box.x + 30f, y, width - 60f, h3), child, small); y += h3 + 8f;
         var hint = new GUIStyle(EcoTheme.Muted) { alignment = TextAnchor.MiddleCenter };
         GUI.Label(new Rect(box.x + 30f, y, width - 60f, 22f), "Geçmek için herhangi bir tuşa bas", hint);
         GUI.color = prev;

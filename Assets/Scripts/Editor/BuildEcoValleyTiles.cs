@@ -316,7 +316,7 @@ public static partial class BuildEcoWorldMap
                 Roundabout = new Vector2(75f, 75f);
                 Defs.Add(RegionOf(EcoRegionInfo.Kind.City, "Şehir", "Şehir Merkezi", city, 4,
                     "Ev, pazar ve meydan. Güvenli hazırlık alanı; çocuklar burada büyüyor.",
-                    new[] { "Ev ve mahalle çocuğu", "Göbekli kavşak ve meydan", "Çevresel tehdit oluşmaz" },
+                    new[] { "Ev ve market", "Göbekli kavşak ve meydan", "Çevresel tehdit oluşmaz" },
                     new Color(0.95f, 0.84f, 0.55f), 20, 22, 20, 28, 18.5f, 0.25f, 0.3f, 0.6f, 0.85f));
                 FourStubs(city);
                 Roads.Add(new RoadDef("Ana Cadde (güney)", RoadKind.Avenue, P(75, 58), P(75, 62.5f), P(75, 67.4f)));

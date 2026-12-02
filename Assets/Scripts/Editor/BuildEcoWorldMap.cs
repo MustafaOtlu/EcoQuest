@@ -134,7 +134,7 @@ public static partial class BuildEcoWorldMap
         Defs.Add(new RegionDef { name = "Şehir", key = "Şehir Merkezi", kind = EcoRegionInfo.Kind.City, center = P(75, 80), size = P(62, 60), project = 4,
             tagline = "Ev, pazar ve meydan. Güvenli hazırlık alanı; çocuklar burada büyüyor.", air = 20, water = 22, soil = 20, carbon = 28,
             temperature = 18.5f, vegetation = 0.25f, habitat = 0.3f, wind = 0.6f, sun = 0.85f, color = new Color(0.95f, 0.84f, 0.55f),
-            features = new[] { "Ev ve mahalle çocuğu", "Göbekli kavşak ve meydan", "Çevresel tehdit oluşmaz" } });
+            features = new[] { "Ev ve market", "Göbekli kavşak ve meydan", "Çevresel tehdit oluşmaz" } });
         Defs.Add(new RegionDef { name = "Fabrikalar", key = "Sanayi Bölgesi", kind = EcoRegionInfo.Kind.Industry, center = P(128, 80), size = P(44, 60), project = 3,
             tagline = "Filtresiz fabrikalar. Hava ve karbon kirliliğinin ana kaynağı.", air = 66, water = 55, soil = 58, carbon = 58,
             temperature = 16f, vegetation = 0.10f, habitat = 0f, wind = 0.9f, sun = 0.7f, color = new Color(0.90f, 0.48f, 0.38f),
@@ -2157,7 +2157,7 @@ public static partial class BuildEcoWorldMap
         {
             // The Meshy market/clinic exports read as flat slabs from the iso camera; procedural buildings keep clear silhouettes.
             (null, "Mahalle Pazarı", "Batı Bulvarı", Vector2.up, false, 6f, "poi_market", "Ürün satışı ve günlük paketler. Siparişler [O] pazarın yanında."),
-            (null, "Ev", "Ana Cadde (kuzey)", Vector2.right, false, 6.5f, "poi_home", "Mahalle çocuğunun evi. Bakım anları burada başlar."),
+            (null, "Ev", "Ana Cadde (kuzey)", Vector2.right, false, 6.5f, "poi_home", "Ev. Enerji tasarrufu burada başlar."),
             // The bookstore asset bakes a white ground plate into its texture; a procedural civic hall reads cleaner.
             (null, "Kütüphane", "Doğu Bulvarı", Vector2.down, false, 7f, "poi_project", "Öğrenme kartları ve proje günlüğü [J]."),
             (null, "Sağlık Ocağı", "Ana Cadde (güney)", Vector2.left, true, 8f, "poi_station", "Kirli hava çocukların sağlığını etkiler."),

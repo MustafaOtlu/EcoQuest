@@ -346,7 +346,7 @@ public sealed class EcoHomeSaving : MonoBehaviour
         GUI.Label(new Rect(box.x + 72, box.y + 24, box.width - 100, 30), "Tasarruflu ev", EcoTheme.Subtitle);
         GUI.Label(new Rect(box.x + 30, box.y + 64, box.width - 60, 90),
             "En temiz ve en ucuz enerji, hiç harcanmayan enerjidir. Evin gece yükü " + BaselineNightLoad.ToString("0.00") + " → " + NightLoad.ToString("0.00")
-            + " EB/sn indi; damla sulama aynı hasadı daha az suyla veriyor. Çocuk: \"Artık gece ışığımız sabaha kadar yetiyor!\"", EcoTheme.Body);
+            + " EB/sn indi; damla sulama aynı hasadı daha az suyla veriyor.", EcoTheme.Body);
         EcoTheme.End();
     }
 }

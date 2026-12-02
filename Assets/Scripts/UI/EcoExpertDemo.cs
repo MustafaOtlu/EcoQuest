@@ -16,7 +16,7 @@ public sealed class EcoExpertDemo : MonoBehaviour
     private static readonly Scenario[] Scenarios =
     {
         new Scenario { title = "1 · Başlangıç (07:00)", icon = "player", themes = "Yenilenebilir enerji · çevre temizliği",
-            detail = "Yeni oyunun ilk dakikaları: mahalle çocuğu, ekim ve sulama, üsteki şarj istasyonu ile ilk enerji projesi (P1). ~10 dk" },
+            detail = "Yeni oyunun ilk dakikaları: ekim ve sulama, üsteki şarj istasyonu ile ilk enerji projesi (P1). ~10 dk" },
         new Scenario { title = "2 · Akşam: evde tasarruf", icon = "electricity", themes = "Enerji tasarrufu · su tasarrufu · karbon ayak izi",
             detail = "İlk enerji projesi bitmiş, saat 17:30. Ev sayacının yanında başlarsın: ışık, bekleme modu, LED, damla sulama. Gece batarya boşalırsa jeneratör karbon salar; sol üstteki \"Ayak izi\" satırına tıkla. ~8 dk" },
         new Scenario { title = "3 · Göl ve sanayi", icon = "water", themes = "Su yönetimi · çevre temizliği · karbon · atık",
@@ -77,7 +77,7 @@ public sealed class EcoExpertDemo : MonoBehaviour
         {
             case 0:
                 if (EcoStory.Current != null) EcoStory.Current.intro = false;
-                weapons.ShowFeedback("Uzman demo · Başlangıç: hedef kartını izle, mahalle çocuğuyla konuş.");
+                weapons.ShowFeedback("Uzman demo · Başlangıç: hedef kartını izle.");
                 break;
             case 1:
                 Complete(projects, 0);

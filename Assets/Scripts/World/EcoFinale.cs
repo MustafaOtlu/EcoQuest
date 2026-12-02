@@ -282,7 +282,7 @@ public sealed class EcoFinale : MonoBehaviour
         ClearEncounter();
         Won = true;
         EcoRun.Current?.FinaleWon();
-        Say("İklim Canavarı yatıştı! Yerleşim ve çocuk nefes alıyor. KAZANDIN!\nSerbest oyun sürüyor: siparişler, çevre ve yerleşim seninle.", 25f);
+        Say("İklim Canavarı yatıştı! Yerleşim nefes alıyor. KAZANDIN!\nSerbest oyun sürüyor: siparişler, çevre ve yerleşim seninle.", 25f);
         EcoWorldSave.Current?.RequestAutosave();
     }
 

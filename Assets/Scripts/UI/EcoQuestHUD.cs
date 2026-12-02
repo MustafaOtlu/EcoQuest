@@ -239,7 +239,7 @@ public sealed class EcoQuestHUD : MonoBehaviour
         var yepHitImage = EcoUI.Panel("YEP hit", resourcesCard.body, new Vector2(0, 1), new Vector2(0, 1), Color.clear);
         yepHit = yepHitImage.rectTransform;
         yepHit.anchoredPosition = new Vector2(0, -170); yepHit.sizeDelta = new Vector2(280, 36);
-        EcoUI.AddTooltip(yepHitImage.gameObject, "YEP: Yenilenebilir Enerji Puanı. Projeler ve bakım anları kalıcı YEP verir; her 40 YEP bir uzmanlık hakkı.");
+        EcoUI.AddTooltip(yepHitImage.gameObject, "YEP: Yenilenebilir Enerji Puanı. Projeler ve keşifler kalıcı YEP verir; her 40 YEP bir uzmanlık hakkı.");
 
         // Objective.
         objectiveCard = new EcoUI.Card("objective", canvas.transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), "poi_quest", "SIRADAKİ HEDEF",
@@ -702,11 +702,6 @@ public sealed class EcoQuestHUD : MonoBehaviour
         {
             text = "Yakında tehdit · " + alive + " çevresel tehdit (aracın uygun modunu kullan)";
             goal = Nearest(enemies, e => e != null && e.State != EnemyBrain.Behaviour.Dead && e.Health > 0f, here); goalName = "Tehdit";
-        }
-        else if (EcoStory.Current != null && !EcoStory.Current.intro)
-        {
-            text = "Mahalle çocuğuyla konuş · Şehir meydanı, " + EcoKeys.Tag(EcoKeys.Action.Interact);
-            if (EcoStory.Current.Child != null) { goal = EcoStory.Current.Child.position; goalName = "Mahalle çocuğu"; }
         }
         else
         {

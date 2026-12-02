@@ -3432,7 +3432,7 @@ MonoBehaviour:
   windExposure: 0.6
   sunExposure: 0.85
   features:
-  - "Ev ve mahalle \xE7ocu\u011Fu"
+  - "Ev ve market"
   - "G\xF6bekli kav\u015Fak ve meydan"
   - "\xC7evresel tehdit olu\u015Fmaz"
 --- !u!1 &1975501213707961205
@@ -12571,7 +12571,7 @@ MonoBehaviour:
   m_EditorClassIdentifier: 
   icon: poi_home
   title: Ev
-  detail: "Mahalle \xE7ocu\u011Funun evi. Bak\u0131m anlar\u0131 burada ba\u015Flar."
+  detail: "Ev. Enerji tasarrufu burada ba\u015Flar."
   category: 0
   onMiniMap: 1
 --- !u!1 &7880402151564920765

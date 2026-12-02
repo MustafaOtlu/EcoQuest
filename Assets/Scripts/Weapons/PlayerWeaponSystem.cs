@@ -975,7 +975,6 @@ public sealed class PlayerWeaponSystem : MonoBehaviour
         if (Selected == Tool.Hands) holder?.PlayHandInteraction();
         if (EcoTutorialLesson.Current != null && EcoTutorialLesson.Current.TryUseTrainingCharger(this)) return;
         if (EcoFinale.Current != null && EcoFinale.Current.TryInteractAtTerminal(this)) return;
-        if (EcoStory.Current != null && EcoStory.Current.TryInteract(this)) return;
         if (EcoHomeSaving.Current != null && EcoHomeSaving.Current.TryInteract(this)) return;
         if (EcoGlacierStation.Current != null && EcoGlacierStation.Current.TryInteract(this)) return;
         if (EcoPollutionInlet.TryInteract(this)) return;
@@ -1086,7 +1085,7 @@ public sealed class PlayerWeaponSystem : MonoBehaviour
     {
         ContextAnchored = false;
         // Things used by standing next to them get a prompt even when the cursor points elsewhere.
-        string near = EcoStory.Current != null ? EcoStory.Current.Prompt(this) : "";
+        string near = "";
         if (near.Length == 0 && EcoHomeSaving.Current != null) near = EcoHomeSaving.Current.Prompt(this);
         if (near.Length > 0) { ContextAnchored = true; ContextTop = owner.position + Vector3.up * 2.3f; return near; }
         var shop = NearbyMarket();
