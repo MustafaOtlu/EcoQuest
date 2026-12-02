@@ -79,7 +79,7 @@ public sealed class EcoValleyAssembler : MonoBehaviour
         Minimap = ComposeMinimap();
         var hud = FindFirstObjectByType<EcoWorldHUD>(FindObjectsInactive.Include);
         if (hud != null && Minimap != null) hud.minimapTexture = Minimap;
-        LabelStartSign();
+        HideSignposts();
         RetireDemoSet();
         PlacePlayer();
         ClearRoads();
@@ -512,14 +512,14 @@ public sealed class EcoValleyAssembler : MonoBehaviour
         return result;
     }
 
-    private void LabelStartSign()
+    // Direction signs (a post, a board and a world label) are off: the minimap and the top strip say where the player
+    // is (GDD v5 §21 "Geri bildirim 29"). Prop signposts without a caption stay.
+    private void HideSignposts()
     {
-        var sun = Root.Find("Tile_Sun");
-        if (sun == null) return;
-        foreach (var text in sun.GetComponentsInChildren<Text>(true))
+        foreach (var label in FindObjectsByType<WorldSpaceLabel>(FindObjectsInactive.Include, FindObjectsSortMode.None))
         {
-            if (!text.text.StartsWith("BAŞLANGIÇ")) continue;
-            text.text = "BAŞLANGIÇ KAVŞAĞI\nKUZEY  Şehir, sonra Buzul\nBATI  " + EcoValley.TileName(Layout[0]) + "\nDOĞU  " + EcoValley.TileName(Layout[1]);
+            var sign = label.transform.parent;
+            if (sign != null && sign.name == "Signpost" && sign.Find("Post") != null) sign.gameObject.SetActive(false);
         }
     }
 }
