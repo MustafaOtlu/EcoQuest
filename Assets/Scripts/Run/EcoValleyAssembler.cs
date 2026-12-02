@@ -80,6 +80,7 @@ public sealed class EcoValleyAssembler : MonoBehaviour
         var hud = FindFirstObjectByType<EcoWorldHUD>(FindObjectsInactive.Include);
         if (hud != null && Minimap != null) hud.minimapTexture = Minimap;
         HideSignposts();
+        PlaceMarketAtFountain();
         RetireDemoSet();
         PlacePlayer();
         ClearRoads();
@@ -510,6 +511,24 @@ public sealed class EcoValleyAssembler : MonoBehaviour
             result = next;
         }
         return result;
+    }
+
+    // The market stall always stands in front of the city square's fountain, on the side that faces the camera (the iso
+    // camera looks north-east), with its counter turned outwards (GDD v5 §21 "Geri bildirim 30").
+    private void PlaceMarketAtFountain()
+    {
+        Transform fountain = null;
+        foreach (var t in Root.GetComponentsInChildren<Transform>(true)) if (t.name == "Fountain basin") { fountain = t; break; }
+        var market = FindFirstObjectByType<EcoMarket>(FindObjectsInactive.Include);
+        if (fountain == null || market == null) return;
+        var toward = new Vector3(-1f, 0f, -1f).normalized;
+        var p = fountain.position + toward * 3f;
+        foreach (var hit in Physics.RaycastAll(new Vector3(p.x, fountain.position.y + 20f, p.z), Vector3.down, 60f, ~0, QueryTriggerInteraction.Ignore))
+            if (hit.collider.transform.name == "Island") { p.y = hit.point.y; break; }
+        if (p.y == fountain.position.y) p.y = fountain.position.y - 0.45f;
+        // The stall's counter and sign face its local +x.
+        market.transform.SetPositionAndRotation(p, Quaternion.Euler(0f, 135f, 0f));
+        Physics.SyncTransforms();
     }
 
     // Direction signs (a post, a board and a world label) are off: the minimap and the top strip say where the player
