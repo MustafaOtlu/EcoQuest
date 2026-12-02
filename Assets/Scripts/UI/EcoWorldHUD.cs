@@ -27,6 +27,16 @@ public sealed class EcoWorldHUD : MonoBehaviour
     /// <summary>Bottom edge (canvas units from the top) of the map card; EcoQuestHUD stacks the resources card below.</summary>
     public static float MapBottom { get; private set; } = 282f;
     internal const float CompactMapWidth = 170f;
+    // Top strip (GDD v5 §21 "Geri bildirim 28"): region health, resources, day, weather and the menu in one bar.
+    public const float TopBarHeight = 52f;
+    internal const float RegionChipWidth = 250f, TopBarRightWidth = 270f;
+    /// <summary>Width of the Harita / İnşa / Defter group at the right end of the bottom bar.</summary>
+    internal const float ActionsWidth = 3 * 60f + 2 * 4f + 8f;
+    /// <summary>Bottom of the top strip in canvas units (0 while the HUD is hidden).</summary>
+    public static float TopBarBottom { get; private set; } = TopBarHeight;
+    /// <summary>Where the left column (quest panel) starts, under the strip or the open region sheet: canvas units and screen pixels.</summary>
+    public static float LeftColumnTop { get; private set; } = TopBarHeight + 8f;
+    public static float LeftColumnTopPixels { get; private set; } = TopBarHeight + 8f;
     /// <summary>Bottom edge of the region banner while it is visible (0 when hidden); other top-centre notices sit below it.</summary>
     public static float BannerBottom { get; private set; }
     private float bannerBottom;
@@ -60,6 +70,13 @@ public sealed class EcoWorldHUD : MonoBehaviour
     private float refreshAt, regionScanAt, bannerUntil, startTime, mapRefreshAt;
     private readonly List<EcoRegion> regions = new List<EcoRegion>();
     private EcoRegion current;
+
+    // Top strip and bottom bar
+    private RectTransform topBar, regionChip, barBg;
+    private Image regionRing, regionRingTrack, regionRingHole, regionWeakIcon;
+    private Text regionScore, regionName, regionWeak;
+    private Button menuButton;
+    private float laidOutBarLeft = float.NaN, laidOutBarWidth = -1f, laidOutBarHeight = -1f;
 
     // Environment card
     private EcoUI.Card envCard;
@@ -141,16 +158,18 @@ public sealed class EcoWorldHUD : MonoBehaviour
         canvas = EcoUI.CreateCanvas("EcoWorld HUD", 19, out scaler);
         // The world map and the controls sheet sit above every HUD card (their dim covers the HUD).
         overlay = EcoUI.CreateCanvas("EcoWorld Map", 30, out overlayScaler);
+        BuildTopBar();
         BuildEnvironmentCard();
-        questSidebar = new EcoQuestSidebar(canvas.transform, hudStyle);
+        questSidebar = new EcoQuestSidebar(canvas.transform, hudStyle, () => SetBoard(true));
         BuildMiniMap();
+        BuildTopBarStatus();
         BuildBanner();
         BuildActions();
         BuildHelp();
         BuildBigMap();
         BuildBoard();
         BuildIntro();
-        foreach (var root in new[] { envCard.root, mapCard.root, actions, banner, help, intro })
+        foreach (var root in new[] { topBar, barBg, envCard.root, mapCard.root, actions, banner, help, intro })
             EcoUI.RegisterWorldLabelObstacle(root);
         EcoUI.LayoutChanged += MarkDirty;
         lastMode = EcoUI.Mode;
@@ -185,6 +204,8 @@ public sealed class EcoWorldHUD : MonoBehaviour
         if (lastWidth != DisplayWidth || lastHeight != DisplayHeight || lastMode != EcoUI.Mode) dirty = true;
         if (Mathf.Abs(laidOutVitalsBottom - EcoQuestHUD.VitalsBottom) > 0.5f) dirty = true;
         if (Mathf.Abs(laidOutDockWidth - EcoQuestHUD.DockWidth) > 0.5f || Mathf.Abs(laidOutDockTop - EcoQuestHUD.DockTop) > 0.5f) dirty = true;
+        if (!Mathf.Approximately(laidOutBarLeft, EcoQuestHUD.BarLeft) || Mathf.Abs(laidOutBarWidth - EcoQuestHUD.BarWidth) > 0.5f
+            || Mathf.Abs(laidOutBarHeight - EcoQuestHUD.BarHeight) > 0.5f) dirty = true;
         if (dirty) ApplyLayout();
         HandleKeys();
         questSidebar?.SetVisible(!foreign && !OverlayOpen && !helpOpen && EcoUI.Mode != EcoUI.HudMode.Hidden);
@@ -210,7 +231,9 @@ public sealed class EcoWorldHUD : MonoBehaviour
             var clock = EcoWorldClock.Current;
             if (clock != null)
             {
-                clockText.text = "Gün " + clock.day + "  " + Mathf.FloorToInt(clock.hour).ToString("00") + ":" + Mathf.FloorToInt(clock.hour % 1f * 60f).ToString("00");
+                var run = EcoRun.Current;
+                string day = run != null && run.Active ? Mathf.Min(run.RunDay, EcoRun.Days) + "/" + EcoRun.Days : clock.day.ToString();
+                clockText.text = "Gün " + day + "   " + Mathf.FloorToInt(clock.hour).ToString("00") + ":" + Mathf.FloorToInt(clock.hour % 1f * 60f).ToString("00");
                 EcoUI.SetIcon(weatherIcon, EcoIcons.Weather(clock));
                 // GDD §10: at least 30 s warning before a harsh change (rain or storm).
                 string soon = clock.ForecastName(45f);
@@ -244,7 +267,8 @@ public sealed class EcoWorldHUD : MonoBehaviour
         if (keyboard == null) return;
         bool typing = PlayerController.Paused;
         if (!typing && EcoKeys.Pressed(EcoKeys.Action.Map)) SetMap(!MapOpen);
-        if (!typing && EcoKeys.Pressed(EcoKeys.Action.Quests)) SetBoard(!BoardOpen);
+        // [G] opens and closes the side-quest drawer; its "Bütün bölgeler" row opens the full board.
+        if (!typing && EcoKeys.Pressed(EcoKeys.Action.Quests)) { if (BoardOpen) SetBoard(false); else questSidebar?.Toggle(); }
         if (keyboard.escapeKey.wasPressedThisFrame)
         {
             if (MapOpen) { EcoUIFlow.ConsumeEscape(); SetMap(false); }
@@ -312,6 +336,102 @@ public sealed class EcoWorldHUD : MonoBehaviour
 
     private static string WindTag(float w) => w > 0.8f ? "Fırtınalı" : w > 0.55f ? "Rüzgârlı" : w > 0.25f ? "Esintili" : "Sakin";
 
+    // ================================================================== top strip
+
+    private static readonly string[] WeakNames = { "Hava", "Su", "Toprak", "Karbon", "Biyoçeşitlilik" };
+
+    private void BuildTopBar()
+    {
+        var bg = hudStyle.Surface(EcoUI.Panel("Top bar", canvas.transform, new Vector2(0, 1), new Vector2(0, 1), Color.white));
+        bg.sprite = null; bg.type = Image.Type.Simple; // a square strip from edge to edge
+        topBar = bg.rectTransform;
+        var chip = EcoUI.Panel("Region chip", topBar, new Vector2(0, 1), new Vector2(0, 1), Color.clear);
+        regionChip = chip.rectTransform;
+        var chipButton = chip.gameObject.AddComponent<Button>(); chipButton.transition = Selectable.Transition.None;
+        chipButton.onClick.AddListener(() => EcoUI.SetCollapsed(envCard.key, !envCard.IsCollapsed));
+        EcoUI.AddTooltip(chip.gameObject, "Bulunduğun bölgenin ekosistem sağlığı (100 en iyi) ve en zayıf göstergesi. Tıkla: bütün göstergeler.");
+        regionRingTrack = EcoUI.Panel("Ring track", regionChip, new Vector2(0, 1), new Vector2(0, 1), Color.white, false, EcoUI.Circle);
+        hudStyle.Tint(regionRingTrack, Tone.Raised);
+        regionRing = EcoUI.Panel("Ring", regionChip, new Vector2(0, 1), new Vector2(0, 1), EcoUI.Accent, false, EcoUI.Circle);
+        regionRing.type = Image.Type.Filled; regionRing.fillMethod = Image.FillMethod.Radial360;
+        regionRing.fillOrigin = (int)Image.Origin360.Top; regionRing.fillClockwise = true;
+        regionRingHole = EcoUI.Panel("Ring hole", regionChip, new Vector2(0, 1), new Vector2(0, 1), Color.white, false, EcoUI.Circle);
+        hudStyle.Tint(regionRingHole, Tone.Surface);
+        regionScore = EcoUI.Label("Score", regionChip, "", 14, TextAnchor.MiddleCenter, EcoUI.Ink, true);
+        regionName = EcoUI.Label("Region", regionChip, "", 15, TextAnchor.MiddleLeft, EcoUI.Ink, true);
+        regionWeakIcon = EcoUI.Icon("Weakest icon", regionChip, "air", new Vector2(0, 1), new Vector2(0, 1), 15f);
+        regionWeak = EcoUI.Label("Weakest", regionChip, "", 12, TextAnchor.MiddleLeft, EcoUI.Muted);
+        hudStyle.Tint(regionScore, Tone.Text);
+        hudStyle.Tint(regionName, Tone.Text);
+        hudStyle.Tint(regionWeak, Tone.Muted);
+        menuButton = EcoUI.IconButton("Menu", topBar, "ui_pause", 34f, () => PlayerController.SetPaused(true), "Menü: kayıt, ayarlar, uzmanlık, saha kataloğu, yardım [Esc]");
+        hudStyle.Tint(menuButton.targetGraphic, Tone.Raised);
+        skillsAlert = EcoUI.Panel("Alert", menuButton.transform, new Vector2(1, 1), new Vector2(0.5f, 0.5f), EcoUI.Amber, false, EcoUI.Circle);
+        EcoUI.Place(skillsAlert.rectTransform, new Vector2(-3f, -3f), new Vector2(16f, 16f));
+        var mark = EcoUI.Label("!", skillsAlert.transform, "!", 11, TextAnchor.MiddleCenter, EcoUI.Ink, true);
+        EcoUI.Layout(mark, Vector2.zero, new Vector2(16f, 16f));
+        skillsAlert.gameObject.SetActive(false);
+    }
+
+    /// <summary>Day, time and weather leave the map card for the strip.</summary>
+    private void BuildTopBarStatus()
+    {
+        miniStatus.SetParent(topBar, false);
+        menuButton.transform.SetAsLastSibling();
+    }
+
+    private void LayoutTopBar(float width)
+    {
+        EcoUI.Place(topBar, Vector2.zero, new Vector2(width, TopBarHeight));
+        EcoUI.Place(regionChip, new Vector2(12f, -4f), new Vector2(RegionChipWidth, TopBarHeight - 8f));
+        const float ring = 40f;
+        EcoUI.Place(regionRingTrack.rectTransform, new Vector2(4f, -2f), Vector2.one * ring);
+        EcoUI.Place(regionRing.rectTransform, new Vector2(4f, -2f), Vector2.one * ring);
+        EcoUI.Place(regionRingHole.rectTransform, new Vector2(9f, -7f), Vector2.one * (ring - 10f));
+        EcoUI.Layout(regionScore, new Vector2(4f, -12f), new Vector2(ring, 20f));
+        EcoUI.Layout(regionName, new Vector2(ring + 14f, -2f), new Vector2(RegionChipWidth - ring - 18f, 20f));
+        EcoUI.LayoutIcon(regionWeakIcon, new Vector2(ring + 14f, -24f), 15f);
+        EcoUI.Layout(regionWeak, new Vector2(ring + 33f, -22f), new Vector2(RegionChipWidth - ring - 37f, 17f));
+        // Right side: day and clock, weather, then the menu button.
+        float statusWidth = TopBarRightWidth - 54f;
+        miniStatus.anchorMin = miniStatus.anchorMax = miniStatus.pivot = new Vector2(1f, 1f);
+        EcoUI.Place(miniStatus, new Vector2(-58f, -14f), new Vector2(statusWidth, 24f));
+        EcoUI.Place(miniWeatherHit, Vector2.zero, miniStatus.sizeDelta);
+        EcoUI.LayoutIcon(clockIcon, new Vector2(0f, -3f), 17f);
+        EcoUI.Layout(clockText, new Vector2(22f, -1f), new Vector2(112f, 22f));
+        clockText.fontSize = 15 * EcoUI.RasterScale;
+        EcoUI.LayoutIcon(weatherIcon, new Vector2(136f, -1f), 22f);
+        EcoUI.Layout(weatherText, new Vector2(160f, -1f), new Vector2(statusWidth - 160f, 22f));
+        weatherText.resizeTextForBestFit = true; weatherText.resizeTextMinSize = 10 * EcoUI.RasterScale;
+        weatherText.resizeTextMaxSize = 13 * EcoUI.RasterScale;
+        var menu = (RectTransform)menuButton.transform; menu.anchorMin = menu.anchorMax = menu.pivot = new Vector2(1f, 1f);
+        EcoUI.Place(menu, new Vector2(-14f, -9f), Vector2.one * 34f);
+    }
+
+    private void RefreshRegionChip()
+    {
+        if (current == null)
+        {
+            regionName.text = "Bölge dışı"; regionWeak.text = "Bir bölgeye gir"; regionScore.text = "—";
+            regionRing.fillAmount = 0f; regionWeakIcon.enabled = false;
+            return;
+        }
+        float health = shown[5];
+        regionName.text = current.regionName;
+        regionScore.text = Mathf.RoundToInt(health).ToString();
+        regionRing.fillAmount = Mathf.Clamp01(health / 100f);
+        regionRing.color = EcoUI.GoodColor(health / 100f);
+        int weakest = 0; float low = float.MaxValue;
+        for (int i = 0; i < 5; i++)
+        {
+            float good = i == 3 ? 100f - shown[i] : shown[i];
+            if (good < low) { low = good; weakest = i; }
+        }
+        EcoUI.SetIcon(regionWeakIcon, RowIcons[weakest]);
+        string state = health >= 70f ? "Sağlıklı" : health >= 45f ? "Dengede" : "Kirli";
+        regionWeak.text = state + " · en zayıf: " + WeakNames[weakest] + " " + Mathf.RoundToInt(low);
+    }
+
     // ================================================================== environment card
 
     private void BuildEnvironmentCard()
@@ -377,6 +497,7 @@ public sealed class EcoWorldHUD : MonoBehaviour
             envCard.summary.color = hudStyle.ColorFor(health < 50f ? Tone.Amber : Tone.Leaf);
         }
         else { envCard.title.text = "Bölge dışı"; envCard.summary.text = ""; }
+        RefreshRegionChip();
     }
 
     // ================================================================== mini map
@@ -547,47 +668,49 @@ public sealed class EcoWorldHUD : MonoBehaviour
 
     private void BuildActions()
     {
-        actions = hudStyle.Surface(EcoUI.Panel("Quick actions", canvas.transform, Vector2.zero, Vector2.zero, EcoUI.Surface)).rectTransform;
-        AddAction("map", "ui_map", EcoKeys.Label(EcoKeys.Action.Map), "Dünya haritası", () => SetMap(!MapOpen));
-        AddAction("quests", "poi_quest", EcoKeys.Label(EcoKeys.Action.Quests), "Görev panosu", () => SetBoard(!BoardOpen));
-        AddAction("journal", "ui_journal", EcoKeys.Label(EcoKeys.Action.Journal), "Proje günlüğü", () => { var p = EcoProjects.Current; if (p != null) p.SetOpen(!p.PanelOpen); });
+        // The bottom bar's background sits under the tool belt (EcoQuestHUD draws above this canvas).
+        var bar = hudStyle.Surface(EcoUI.Panel("Bottom bar", canvas.transform, new Vector2(0.5f, 0f), Vector2.zero, Color.white));
+        barBg = bar.rectTransform;
+        actions = hudStyle.Surface(EcoUI.Panel("Quick actions", canvas.transform, new Vector2(0.5f, 0f), Vector2.zero, EcoUI.Surface)).rectTransform;
+        // Three named buttons; uzmanlık, saha kataloğu, yardım and the rest live in the menu (top right).
+        AddAction("map", "ui_map", "Harita", EcoKeys.Label(EcoKeys.Action.Map), "Dünya haritası", () => SetMap(!MapOpen));
+        AddAction("build", "ui_build", "İnşa", EcoKeys.Label(EcoKeys.Action.Build), "İnşa modu", () => { if (weapons != null && weapons.Builder != null) weapons.Builder.SetBuildMode(!weapons.Builder.IsBuilding); });
+        AddAction("journal", "ui_journal", "Defter", EcoKeys.Label(EcoKeys.Action.Journal), "Proje günlüğü: projeler ve ipuçları", () => { var p = EcoProjects.Current; if (p != null) p.SetOpen(!p.PanelOpen); });
+        AddAction("hud", "ui_hud", "Arayüz", "H", "Arayüz: Tam / Sade / Gizli", CycleHud);
         if (gameObject.scene.path == "Assets/Scenes/EcoWorld.unity")
         {
-            var catalog = gameObject.AddComponent<EcoFieldCatalog>();
+            var catalog = gameObject.AddComponent<EcoFieldCatalog>(); // opened from the menu
             catalog.Bind(this);
-            AddAction("catalog", "ui_journal", "", "Saha kataloğu", catalog.Open);
         }
-        AddAction("build", "ui_build", EcoKeys.Label(EcoKeys.Action.Build), "İnşa modu", () => { if (weapons != null && weapons.Builder != null) weapons.Builder.SetBuildMode(!weapons.Builder.IsBuilding); });
-        AddAction("skills", "ui_skills", EcoKeys.Label(EcoKeys.Action.Skills), "Uzmanlık", () => { var s = FindFirstObjectByType<EcoSpecialization>(); if (s != null) s.SetOpen(!s.PanelOpen); });
-        AddAction("settings", "ui_gear", EcoKeys.Label(EcoKeys.Action.Settings), "Ses ayarları", () => { var a = FindFirstObjectByType<EcoAudio>(); if (a != null) a.TogglePanel(); });
-        AddAction("help", "ui_help", "F1", "Kontroller ve yardım", () => SetHelp(!helpOpen));
-        AddAction("hud", "ui_hud", "H", "Arayüz: Tam / Sade / Gizli", CycleHud);
         var bg = hudStyle.Surface(EcoUI.Panel("Mode toast", canvas.transform, new Vector2(0.5f, 0.5f), new Vector2(0.5f, 0.5f), EcoUI.Surface, false));
         modeToastBg = bg; modeToast = EcoUI.Label("Text", bg.transform, "", 18, TextAnchor.MiddleCenter, EcoUI.Ink, true);
         hudStyle.Tint(modeToast, Tone.Text);
         bg.gameObject.SetActive(false);
     }
 
-    private void AddAction(string id, string icon, string key, string tip, System.Action onClick)
+    private readonly List<(Image icon, Text label, RectTransform badge)> actionParts = new List<(Image, Text, RectTransform)>();
+
+    /// <summary>A rectangular button with its icon, its name under it and its key in the corner.</summary>
+    private void AddAction(string id, string icon, string label, string key, string tip, System.Action onClick)
     {
-        var button = EcoUI.IconButton("Action " + id, actions, icon, 28f, onClick, key.Length == 0 ? tip : tip + "  [" + key + "]");
-        hudStyle.Tint(button.targetGraphic, Tone.Raised);
-        var badge = EcoUI.Panel("Key", button.transform, new Vector2(1, 0), new Vector2(1, 0), EcoUI.Selected, false, EcoUI.Rounded);
-        EcoUI.Place(badge.rectTransform, new Vector2(6f, -4f), new Vector2(key.Length > 2 ? 30f : 20f, 16f));
-        var text = EcoUI.Label("Key text", badge.transform, key, 10, TextAnchor.MiddleCenter, EcoUI.PaperInk, true);
+        var bg = EcoUI.Panel("Action " + id, actions, new Vector2(0, 0), new Vector2(0, 0), Color.white);
+        hudStyle.Tint(bg, Tone.Raised);
+        var button = bg.gameObject.AddComponent<Button>(); button.targetGraphic = bg;
+        var colors = button.colors; colors.normalColor = Color.white; colors.highlightedColor = new Color(1.25f, 1.25f, 1.25f);
+        colors.pressedColor = new Color(0.8f, 0.8f, 0.8f); button.colors = colors;
+        button.onClick.AddListener(() => onClick?.Invoke());
+        EcoUI.AddTooltip(bg.gameObject, tip + "  [" + key + "]");
+        var image = EcoUI.Icon("Icon", bg.transform, icon, new Vector2(0, 1), new Vector2(0, 1), 26f);
+        var name = EcoUI.Label("Name", bg.transform, label, 12, TextAnchor.MiddleCenter, EcoUI.Ink);
+        hudStyle.Tint(name, Tone.Text);
+        var badge = EcoUI.Panel("Key", bg.transform, new Vector2(1, 1), new Vector2(1, 1), Color.white, false);
         hudStyle.Tint(badge, Tone.Surface);
+        EcoUI.Place(badge.rectTransform, new Vector2(-3f, -3f), new Vector2(key.Length > 2 ? 28f : 18f, 15f));
+        var text = EcoUI.Label("Key text", badge.transform, key, 10, TextAnchor.MiddleCenter, EcoUI.PaperInk, true);
         hudStyle.Tint(text, Tone.Muted);
         EcoUI.Layout(text, Vector2.zero, badge.rectTransform.sizeDelta);
-        badge.gameObject.SetActive(key.Length > 0);
         actionButtons.Add((button, text, id));
-        if (id == "skills")
-        {
-            skillsAlert = EcoUI.Panel("Alert", button.transform, new Vector2(1, 1), new Vector2(0.5f, 0.5f), EcoUI.Amber, false, EcoUI.Circle);
-            EcoUI.Place(skillsAlert.rectTransform, new Vector2(-4f, -4f), new Vector2(16f, 16f));
-            var mark = EcoUI.Label("!", skillsAlert.transform, "!", 11, TextAnchor.MiddleCenter, EcoUI.Ink, true);
-            EcoUI.Layout(mark, Vector2.zero, new Vector2(16f, 16f));
-            skillsAlert.gameObject.SetActive(false);
-        }
+        actionParts.Add((image, name, badge.rectTransform));
     }
 
     private void CycleHud()
@@ -625,7 +748,7 @@ public sealed class EcoWorldHUD : MonoBehaviour
             ("ui_orders", EcoKeys.Label(EcoKeys.Action.Orders), "Siparişler (pazarın yanında)"), ("poi_finale", EcoKeys.Label(EcoKeys.Action.Finale), "Final terminali (buzul istasyonu)"),
             ("ui_gear", EcoKeys.Label(EcoKeys.Action.Settings), "Ses ayarları"), ("calendar", "F5 / F9", "Hızlı kaydet / yükle"),
             ("ui_hud", "H", "Arayüz: Tam · Sade · Gizli"), ("ui_pause", "Esc", "Paneli kapat / duraklat"),
-            ("poi_quest", EcoKeys.Label(EcoKeys.Action.Quests), "Görev panosu: görev seç, ok yol gösterir"),
+            ("poi_quest", EcoKeys.Label(EcoKeys.Action.Quests), "Yan görevler: görev seç, ok yol gösterir"),
             ("ui_build", EcoKeys.Label(EcoKeys.Action.Toggle), "Yanındaki hasarlı tesisi tamir et"),
         };
         for (int i = 0; i < rows.Length; i++)
@@ -1276,30 +1399,20 @@ public sealed class EcoWorldHUD : MonoBehaviour
         float leftWidth = EcoQuestHUD.LeftColumnWidth, rightWidth = compact ? 250f : 276f;
         bool narrow = width - leftWidth - rightWidth - 4f * margin < 280f;
 
-        // The region badge shows a quick reading; the expanded card retains all eight measurements.
+        // Top strip: region chip, (resources from EcoQuestHUD), day, weather and the menu.
+        topBar.gameObject.SetActive(!hidden);
+        LayoutTopBar(width);
+        TopBarBottom = hidden ? 0f : TopBarHeight;
+        // The region chip opens the full sheet of eight readings under the strip; closed, the sheet is gone.
         laidOutVitalsBottom = EcoQuestHUD.VitalsBottom;
         laidOutDockWidth = EcoQuestHUD.DockWidth; laidOutDockTop = EcoQuestHUD.DockTop;
-        envCard.SetVisible(!hidden);
-        bool compactEnvironment = envCard.IsCollapsed || narrow; // the toggle works in Sade mode too
+        bool envOpen = !hidden && !envCard.IsCollapsed;
+        envCard.SetVisible(envOpen);
         float envBody = 8 * 29f + 8f;
-        envCard.Layout(new Vector2(margin, -(EcoQuestHUD.VitalsBottom + 7f)), leftWidth, envBody, true);
+        envCard.Layout(new Vector2(margin, -(TopBarHeight + 8f)), leftWidth, envBody, true);
         envCard.background.enabled = true;
-        envCard.body.gameObject.SetActive(!compactEnvironment);
-        if (compactEnvironment)
-        {
-            const float badgeWidth = EcoQuestHUD.CompactLeftWidth;
-            EcoUI.Place(envCard.root, new Vector2(margin, -(EcoQuestHUD.VitalsBottom + 7f)), new Vector2(badgeWidth, 34f));
-            EcoUI.LayoutIcon(envCard.icon, new Vector2(8f, -8f), 17f);
-            EcoUI.Layout(envCard.title, new Vector2(31f, -7f), new Vector2(badgeWidth - 105f, 20f));
-            EcoUI.Layout(envCard.summary, new Vector2(badgeWidth - 69f, -8f), new Vector2(39f, 18f));
-            envCard.summary.alignment = TextAnchor.MiddleRight;
-            envCard.title.resizeTextForBestFit = true;
-            envCard.title.resizeTextMinSize = 11 * EcoUI.RasterScale;
-            envCard.title.resizeTextMaxSize = 13 * EcoUI.RasterScale;
-            envCard.summary.gameObject.SetActive(true);
-            envCard.rule.gameObject.SetActive(false);
-            ((RectTransform)envCard.toggle.transform).anchoredPosition = new Vector2(-6f, -6f);
-        }
+        LeftColumnTop = hidden ? margin : envOpen ? TopBarHeight + 8f + EcoUI.Card.HeaderHeight + envBody + 8f : TopBarHeight + 8f;
+        LeftColumnTopPixels = LeftColumnTop * scale;
         for (int i = 0; i < 8; i++)
         {
             float y = -6f - i * 29f;
@@ -1315,36 +1428,27 @@ public sealed class EcoWorldHUD : MonoBehaviour
         const float mapOuter = CompactMapWidth;
         const float mapSide = mapOuter - 10f;
         bool mapCollapsed = mapCard.IsCollapsed;
-        float statusTop = mapCollapsed ? 26f : mapSide + 8f;
-        float mh = statusTop + 26f;
-        mapCard.Layout(new Vector2(-margin, -margin), mapOuter, mapOuter);
-        EcoUI.Place(mapCard.root, new Vector2(-margin, -margin), new Vector2(mapOuter, mh));
+        float mh = mapCollapsed ? 32f : mapOuter;
+        float mapTopY = (hidden ? 0f : TopBarHeight) + 8f;
+        mapCard.Layout(new Vector2(-margin, -mapTopY), mapOuter, mapOuter);
+        EcoUI.Place(mapCard.root, new Vector2(-margin, -mapTopY), new Vector2(mapOuter, mh));
         mapCard.background.enabled = true;
         mapCard.title.gameObject.SetActive(false); mapCard.icon.gameObject.SetActive(false);
         mapCard.summary.gameObject.SetActive(false); mapCard.rule.gameObject.SetActive(false);
         EcoUI.Place(mapCard.body, Vector2.zero, new Vector2(mapOuter, mapOuter));
         mapCard.body.gameObject.SetActive(!mapCollapsed);
         EcoUI.Place(miniFrame, new Vector2(5f, -5f), new Vector2(mapSide, mapSide));
-        EcoUI.Place(miniStatus, new Vector2(4f, -statusTop), new Vector2(mapOuter - 8f, 23f));
-        EcoUI.Place(miniWeatherHit, Vector2.zero, miniStatus.sizeDelta);
-        EcoUI.LayoutIcon(clockIcon, new Vector2(3f, -4f), 13f);
-        EcoUI.Layout(clockText, new Vector2(20f, -2f), new Vector2(67f, 18f));
-        clockText.fontSize = 11 * EcoUI.RasterScale;
-        EcoUI.LayoutIcon(weatherIcon, new Vector2(91f, -3f), 14f);
-        EcoUI.Layout(weatherText, new Vector2(108f, -2f), new Vector2(51f, 18f));
-        weatherText.resizeTextForBestFit = true; weatherText.resizeTextMinSize = 9 * EcoUI.RasterScale;
-        weatherText.resizeTextMaxSize = 11 * EcoUI.RasterScale;
         EcoUI.Layout(miniNorth, new Vector2(mapSide * 0.5f - 10f, -4f), new Vector2(20f, 16f));
         var bb = (RectTransform)bigMapButton.transform; bb.anchorMin = bb.anchorMax = new Vector2(0, 1); bb.pivot = new Vector2(0, 1);
         EcoUI.Place(bb, mapCollapsed ? new Vector2(5f, -4f) : new Vector2(mapOuter - 28f, -(mapSide - 22f)), Vector2.one * 21f);
         ((RectTransform)mapCard.toggle.transform).anchoredPosition = new Vector2(-4f, -4f);
         mapCard.toggle.transform.SetAsLastSibling();
-        MapBottom = hidden ? margin : margin + mh;
+        MapBottom = hidden ? margin : mapTopY + mh;
 
-        // Banner under the objective card.
+        // Banner under the strip, between the quest panel and the map.
         float bannerWidth = narrow ? Mathf.Min(440f, width - margin * 2f)
-            : Mathf.Min(470f, width - leftWidth - rightWidth - 4f * margin);
-        float bannerTop = Mathf.Max(margin + 44f, EcoQuestHUD.ObjectiveBottomPixels / Mathf.Max(.01f, scale) + 7f);
+            : Mathf.Min(470f, width - 300f - CompactMapWidth - 4f * margin);
+        float bannerTop = Mathf.Max((hidden ? 0f : TopBarHeight) + 10f, EcoQuestHUD.ObjectiveBottomPixels / Mathf.Max(.01f, scale) + 7f);
         EcoUI.Place(banner, new Vector2(0f, -bannerTop), new Vector2(bannerWidth, 46f));
         bannerBottom = bannerTop + 46f;
         // The compact region badge already carries this information when a short viewport cannot fit a second notice.
@@ -1355,34 +1459,42 @@ public sealed class EcoWorldHUD : MonoBehaviour
         EcoUI.Layout(bannerState, new Vector2(bannerWidth - 119f, -5f), new Vector2(110f, 18f));
         EcoUI.Layout(bannerSub, new Vector2(43f, -25f), new Vector2(bannerWidth - 52f, 18f));
 
-        // Quick actions use the space beside the compact belt and wrap into a short grid on small screens.
-        // In Gizli only the HUD button stays so the player can bring the interface back.
-        int count = actionButtons.Count(a => !hidden || a.id == "hud");
-        float dockHalf = hidden ? 0f : EcoQuestHUD.DockWidth * 0.5f;
-        float availableLeft = width * 0.5f - dockHalf - margin - 12f;
-        const float actionStep = 34f;
-        bool aboveBelt = !hidden && availableLeft < actionStep;
-        int columns = aboveBelt ? Mathf.Min(4, count) : Mathf.Clamp(Mathf.FloorToInt(availableLeft / actionStep), 1, count);
+        // Bottom bar: EcoQuestHUD lays out vitals and the tool belt; the background and the three named buttons are here.
+        // In Gizli only the Arayüz button stays (bottom left) so the player can bring the interface back.
+        laidOutBarLeft = EcoQuestHUD.BarLeft; laidOutBarWidth = EcoQuestHUD.BarWidth; laidOutBarHeight = EcoQuestHUD.BarHeight;
+        float barH = EcoQuestHUD.BarHeight;
+        barBg.gameObject.SetActive(!hidden);
+        EcoUI.Place(barBg, new Vector2(EcoQuestHUD.BarLeft, margin), new Vector2(EcoQuestHUD.BarWidth, barH));
+        float buttonW = 60f, buttonH = hidden ? 56f : Mathf.Min(64f, barH - 8f);
         int actionIndex = 0;
-        foreach (var (button, _, id) in actionButtons)
+        for (int i = 0; i < actionButtons.Count; i++)
         {
-            bool show = !hidden || id == "hud";
+            var (button, _, id) = actionButtons[i];
+            bool show = hidden ? id == "hud" : id != "hud";
             button.gameObject.SetActive(show);
             if (!show) continue;
-            var rt = (RectTransform)button.transform; rt.anchorMin = rt.anchorMax = new Vector2(0, 0); rt.pivot = new Vector2(0, 0);
-            rt.anchoredPosition = new Vector2(4f + actionIndex % columns * actionStep, 4f + actionIndex / columns * actionStep);
+            var rt = (RectTransform)button.transform;
+            EcoUI.Place(rt, new Vector2(4f + actionIndex * (buttonW + 4f), 4f), new Vector2(buttonW, buttonH));
+            var (icon, label, badge) = actionParts[i];
+            bool tall = buttonH >= 44f;
+            EcoUI.LayoutIcon(icon, new Vector2((buttonW - 24f) * 0.5f, tall ? -(buttonH - 42f) * 0.5f : -(buttonH - 24f) * 0.5f), 24f);
+            label.gameObject.SetActive(tall);
+            EcoUI.Layout(label, new Vector2(2f, -(buttonH - 42f) * 0.5f - 25f), new Vector2(buttonW - 4f, 17f));
             actionIndex++;
         }
-        int actionRows = Mathf.CeilToInt(count / (float)columns);
-        EcoUI.Place(actions, new Vector2(margin, aboveBelt ? EcoQuestHUD.DockTop + 8f : margin),
-            new Vector2((columns - 1) * actionStep + 38f, (actionRows - 1) * actionStep + 36f));
+        var actionsBg = actions.GetComponent<Image>();
+        actionsBg.enabled = hidden; // inside the bar the bar is the background
+        actions.anchorMin = actions.anchorMax = hidden ? Vector2.zero : new Vector2(0.5f, 0f);
+        EcoUI.Place(actions, hidden ? new Vector2(margin, margin) : new Vector2(EcoQuestHUD.BarLeft + EcoQuestHUD.BarWidth - ActionsWidth, margin + (barH - buttonH - 8f) * 0.5f),
+            new Vector2(actionIndex * (buttonW + 4f) + 4f, buttonH + 8f));
 
-        // Local quests follow the actual environment-card height, including its collapsed state.
-        float questsTop = -envCard.root.anchoredPosition.y + envCard.root.rect.height + 10f;
-        float actionsTop = actions.anchoredPosition.y + actions.rect.height;
+        // Side quests: a drawer at the bottom right that opens upwards; above the bar when the bar reaches it.
+        const float drawerWidth = 280f;
+        float barRight = width * 0.5f + EcoQuestHUD.BarLeft + EcoQuestHUD.BarWidth;
+        float drawerBottom = barRight + 12f > width - margin - drawerWidth ? margin + barH + 8f : margin;
         questSidebar?.SetVisible(!hidden && !OverlayOpen && !helpOpen && !EcoUI.ForeignWindowOpen && !EcoMarketUI.IsOpen);
-        questSidebar?.Layout(questsTop, leftWidth, Mathf.Max(0f, height - questsTop - actionsTop - 12f),
-            width, height, EcoQuestHUD.DockTop);
+        questSidebar?.Layout(drawerBottom, drawerWidth, Mathf.Max(0f, height - drawerBottom - MapBottom - 12f),
+            width, height, TopBarBottom + 8f, EcoQuestHUD.DockTop + 8f);
 
         // Mode toast.
         EcoUI.Place(modeToastBg.rectTransform, new Vector2(0f, EcoQuestHUD.DockTop + 12f), new Vector2(380f, 46f));

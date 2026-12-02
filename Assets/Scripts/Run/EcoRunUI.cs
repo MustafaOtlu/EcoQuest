@@ -251,7 +251,13 @@ public sealed class EcoRunUI : MonoBehaviour
         int day = run.RunDay;
         string summary = day <= 1 ? "Gün başlıyor. Bugün için bir destek seç." : "Dün gece: ekosistem sağlığı %" + run.Health.ToString("0")
             + " · hedefler " + run.Goals.Count(g => g.done) + "/" + run.Goals.Count + (state.lowHealthDays > 0 ? " · DİKKAT: vadi çökmek üzere" : "");
-        var r = EcoTheme.Window(1000f, 560f, "Gün " + day + "/" + EcoRun.Days + " · sabah", summary, "w_sun");
+        var r = EcoTheme.Window(1000f, 560f, "Gün " + day + "/" + EcoRun.Days + " · sabah", summary, "w_sun", 190f);
+        // What this window is: named in its top right corner.
+        var label = new Rect(r.xMax - 36f - 170f, r.y + 30f, 170f, 40f);
+        var keepColor = GUI.color; GUI.color = EcoUI.Accent; GUI.DrawTexture(label, Texture2D.whiteTexture); GUI.color = keepColor;
+        var labelStyle = new GUIStyle(EcoTheme.Subtitle) { alignment = TextAnchor.MiddleCenter, fontSize = 20, wordWrap = false };
+        labelStyle.normal.textColor = Color.white;
+        GUI.Label(label, "Destek Kartı", labelStyle);
         float x = r.x + 36f, y = r.y + 118f, w = r.width - 72f;
         int n = state.offer.Length;
         float gap = 14f, cw = (w - gap * (n - 1)) / Mathf.Max(1, n), ch = r.yMax - 96f - y;
@@ -384,36 +390,79 @@ public sealed class EcoRunUI : MonoBehaviour
         GUI.Label(new Rect(x, r.yMax - 64f, w, 44f), footer, small);
     }
 
-    /// <summary>Compact run status under the objective line: day, valley health and the three goals. Click to open.</summary>
+    // Dark like the rest of the world HUD (EcoHudStyle's day palette).
+    private static readonly Color PanelInk = new Color32(237, 240, 229, 255), PanelMuted = new Color32(188, 202, 192, 255),
+        PanelSurface = new Color32(25, 41, 34, 245), PanelRaised = new Color32(46, 77, 61, 255), PanelTrack = new Color32(67, 88, 77, 255);
+    private GUIStyle panelSkin, panelTitle, panelText, panelSmall, panelLabel;
+
+    private void PanelStyles()
+    {
+        if (panelSkin != null) return;
+        panelSkin = new GUIStyle { border = new RectOffset(12, 12, 12, 12) };
+        panelSkin.normal.background = EcoUI.Rounded.texture;
+        panelTitle = new GUIStyle(EcoTheme.Body) { fontSize = 17, fontStyle = FontStyle.Bold, wordWrap = false };
+        panelText = new GUIStyle(EcoTheme.Body) { fontSize = 15, fontStyle = FontStyle.Bold, wordWrap = true };
+        panelSmall = new GUIStyle(EcoTheme.Body) { fontSize = 14, wordWrap = false, clipping = TextClipping.Clip };
+        panelLabel = new GUIStyle(EcoTheme.Body) { fontSize = 12, wordWrap = false };
+        foreach (var style in new[] { panelTitle, panelText, panelSmall }) style.normal.textColor = style.hover.textColor = PanelInk;
+        panelLabel.normal.textColor = panelLabel.hover.textColor = PanelMuted;
+    }
+
+    private void Tinted(Rect rect, Color color)
+    {
+        var keep = GUI.color; GUI.color = color;
+        GUI.Box(rect, GUIContent.none, panelSkin);
+        GUI.color = keep;
+    }
+
+    /// <summary>The one quest panel at the top left (GDD v5 §21 "Geri bildirim 28"): what to do now, the valley's health
+    /// and the run's goals. Click to open the goals.</summary>
     private void DrawChip()
     {
         bool show = run.Active && Current == View.None && !EcoUI.WorldCovered && EcoUI.Mode != EcoUI.HudMode.Hidden;
         ChipVisible = show;
         if (!show) { if (Event.current.type == EventType.Repaint) ChipBottomPixels = 0f; return; }
+        PanelStyles();
         float pixels = Screen.width / Mathf.Max(1f, EcoTheme.Width);
         var crisis = TonightsCrisis();
-        float width = 300f, rowH = 22f, height = 62f + run.Goals.Count * rowH + (crisis != null ? rowH + 4f : 0f);
-        var rect = new Rect(EcoTheme.Width - width - 16f, EcoQuestHUD.RightColumnBottomPixels / pixels + 8f, width, height);
+        const float width = 300f, rowH = 24f, pad = 14f;
+        string objective = EcoQuestHUD.Objective ?? "";
+        float textW = width - 2f * pad - 34f;
+        float objH = objective.Length == 0 ? 0f : Mathf.Min(panelText.CalcHeight(new GUIContent(objective), textW), 60f) + 26f;
+        float height = 40f + (objH > 0f ? objH + 8f : 0f) + 26f + run.Goals.Count * rowH + (crisis != null ? rowH + 4f : 0f) + 10f;
+        var rect = new Rect(16f, EcoWorldHUD.LeftColumnTopPixels / pixels, width, height);
         lastChip = rect;
-        EcoTheme.Panel(rect, false);
+        Tinted(rect, PanelSurface);
         if (Time.unscaledTime < chipFlashUntil)
         {
-            // The card has landed: the chip glows gold for a moment.
+            // The card has landed: the panel glows gold for a moment.
             float k = (chipFlashUntil - Time.unscaledTime) / 0.9f;
-            var keep = GUI.color;
-            GUI.color = new Color(EcoCelebrate.Gold.r, EcoCelebrate.Gold.g, EcoCelebrate.Gold.b, 0.45f * k);
-            GUI.DrawTexture(rect, Texture2D.whiteTexture);
-            GUI.color = keep;
+            Tinted(rect, new Color(EcoCelebrate.Gold.r, EcoCelebrate.Gold.g, EcoCelebrate.Gold.b, 0.45f * k));
         }
-        var clock = EcoWorldClock.Current;
+        GUI.Label(new Rect(rect.x + pad, rect.y + 9f, 120f, 24f), "Görev", panelTitle);
         string day = run.Ended ? "Run bitti · not " + run.State.grade : "Gün " + Mathf.Min(run.RunDay, EcoRun.Days) + "/" + EcoRun.Days
-            + (clock != null ? " · " + Mathf.FloorToInt(clock.hour).ToString("00") + ":" + Mathf.FloorToInt(clock.hour % 1f * 60f).ToString("00") : "")
             + (run.FinaleOpen ? " · fırtına gecesi" : "");
-        GUI.Label(new Rect(rect.x + 12f, rect.y + 6f, width - 24f, 22f), day, new GUIStyle(EcoTheme.Muted) { fontSize = 15, fontStyle = FontStyle.Bold });
+        GUI.Label(new Rect(rect.xMax - pad - 170f, rect.y + 12f, 170f, 20f), day, new GUIStyle(panelLabel) { fontSize = 13, alignment = TextAnchor.UpperRight });
+        float y = rect.y + 40f;
+        if (objH > 0f)
+        {
+            // What to do now, with the guide arrow: the step EcoQuestHUD would otherwise show in a card of its own.
+            var box = new Rect(rect.x + 8f, y, width - 16f, objH);
+            Tinted(box, PanelRaised);
+            var keep = GUI.color; GUI.color = EcoCelebrate.Gold;
+            GUI.DrawTexture(new Rect(box.x, box.y + 4f, 3f, box.height - 8f), Texture2D.whiteTexture);
+            GUI.color = keep;
+            EcoTheme.Icon(new Rect(box.x + 10f, box.y + (objH - 22f) * 0.5f, 22f, 22f), "poi_quest");
+            GUI.Label(new Rect(box.x + 40f, box.y + 4f, textW, 18f), "Şimdi yap", panelLabel);
+            GUI.Label(new Rect(box.x + 40f, box.y + 21f, textW, objH - 24f), objective, panelText);
+            y += objH + 8f;
+        }
         float health = run.Health;
-        Bar(new Rect(rect.x + 12f, rect.y + 34f, width - 90f, 7f), health / 100f, health < EcoRun.CollapseHealth ? EcoSettings.Bad : health < 50f ? EcoUI.Amber : EcoSettings.Good);
-        GUI.Label(new Rect(rect.xMax - 74f, rect.y + 26f, 64f, 22f), "%" + health.ToString("0"), small);
-        float y = rect.y + 50f;
+        GUI.Label(new Rect(rect.x + pad, y + 2f, 110f, 20f), "Vadi sağlığı", panelLabel);
+        Bar(new Rect(rect.x + pad + 96f, y + 9f, width - 2f * pad - 140f, 6f), health / 100f,
+            health < EcoRun.CollapseHealth ? EcoSettings.Bad : health < 50f ? EcoUI.Amber : EcoSettings.Good, PanelTrack);
+        GUI.Label(new Rect(rect.xMax - pad - 40f, y + 1f, 40f, 20f), "%" + health.ToString("0"), new GUIStyle(panelSmall) { alignment = TextAnchor.UpperRight });
+        y += 26f;
         foreach (var goal in run.Goals)
         {
             var spec = goal.Spec;
@@ -427,22 +476,22 @@ public sealed class EcoRunUI : MonoBehaviour
                 GUI.color = keep;
             }
             float tick = glow > 0.85f ? 1f + 0.9f * Mathf.Sin((1f - glow) / 0.15f * Mathf.PI) : 1f;
-            float ts = 16f * tick;
-            EcoTheme.Icon(new Rect(rect.x + 20f - ts * 0.5f, y + 10f - ts * 0.5f, ts, ts), goal.done ? "ui_check" : spec.icon);
-            GUI.Label(new Rect(rect.x + 34f, y, width - 110f, rowH), (goal.required ? "" : "+ ") + spec.title, small);
-            Bar(new Rect(rect.xMax - 72f, y + 8f, 60f, 5f), goal.done ? 1f : goal.progress, EcoSettings.Good);
+            float ts = 18f * tick;
+            EcoTheme.Icon(new Rect(rect.x + pad + 9f - ts * 0.5f, y + 12f - ts * 0.5f, ts, ts), goal.done ? "ui_check" : spec.icon);
+            GUI.Label(new Rect(rect.x + pad + 26f, y + 2f, width - 2f * pad - 112f, rowH), spec.title + (goal.required ? "" : "  (ek)"), panelSmall);
+            Bar(new Rect(rect.xMax - pad - 76f, y + 10f, 76f, 5f), goal.done ? 1f : goal.progress, EcoSettings.Good, PanelTrack);
             y += rowH;
         }
         if (crisis != null)
         {
-            // Tonight's crisis stays on the chip, pulsing in its colour, so the player remembers what is happening.
+            // Tonight's crisis stays on the panel, pulsing in its colour, so the player remembers what is happening.
             var color = CrisisColor(crisis.id);
             var keep = GUI.color;
-            GUI.color = new Color(color.r, color.g, color.b, 0.25f + 0.15f * Mathf.Sin(Time.unscaledTime * 4f));
+            GUI.color = new Color(color.r, color.g, color.b, 0.3f + 0.15f * Mathf.Sin(Time.unscaledTime * 4f));
             GUI.DrawTexture(new Rect(rect.x + 6f, y + 2f, width - 12f, rowH), Texture2D.whiteTexture);
             GUI.color = keep;
-            EcoTheme.Icon(new Rect(rect.x + 12f, y + 5f, 16f, 16f), crisis.icon);
-            GUI.Label(new Rect(rect.x + 34f, y + 2f, width - 46f, rowH), "Kriz: " + crisis.title, new GUIStyle(small) { fontStyle = FontStyle.Bold, wordWrap = false });
+            EcoTheme.Icon(new Rect(rect.x + pad, y + 6f, 16f, 16f), crisis.icon);
+            GUI.Label(new Rect(rect.x + pad + 26f, y + 4f, width - 2f * pad - 26f, rowH), "Kriz: " + crisis.title, panelSmall);
         }
         if (Event.current.type == EventType.Repaint) ChipBottomPixels = rect.yMax * pixels;
         if (EcoTheme.Press(rect, GUIContent.none, GUIStyle.none)) ShowGoals();
@@ -504,7 +553,7 @@ public sealed class EcoRunUI : MonoBehaviour
         if (flyStart < 0f) return;
         float t = Mathf.Clamp01((Time.unscaledTime - flyStart) / FlySeconds);
         float pixels = Screen.width / Mathf.Max(1f, EcoTheme.Width);
-        var chip = lastChip.width > 0f ? lastChip : new Rect(EcoTheme.Width - 316f, EcoQuestHUD.RightColumnBottomPixels / pixels + 8f, 300f, 120f);
+        var chip = lastChip.width > 0f ? lastChip : new Rect(16f, EcoWorldHUD.LeftColumnTopPixels / pixels, 300f, 120f);
         var to = new Rect(chip.center.x - 40f, chip.y + 10f, 80f, 70f);
         float e = t * t * (3f - 2f * t);
         var r = new Rect(Mathf.Lerp(flyFrom.x, to.x, e), Mathf.Lerp(flyFrom.y, to.y, e) - Mathf.Sin(t * Mathf.PI) * 60f,
@@ -529,10 +578,12 @@ public sealed class EcoRunUI : MonoBehaviour
         EcoFloatingText.Show(at + Vector3.up * 2.2f, flyTitle, EcoCelebrate.Gold, 2f, 1f, 34f);
     }
 
-    private static void Bar(Rect rect, float fill, Color color)
+    private static void Bar(Rect rect, float fill, Color color) => Bar(rect, fill, color, EcoNotebook.Inset);
+
+    private static void Bar(Rect rect, float fill, Color color, Color track)
     {
         var previous = GUI.color;
-        GUI.color = EcoNotebook.Inset; GUI.DrawTexture(rect, Texture2D.whiteTexture);
+        GUI.color = track; GUI.DrawTexture(rect, Texture2D.whiteTexture);
         GUI.color = color; GUI.DrawTexture(new Rect(rect.x, rect.y, rect.width * Mathf.Clamp01(fill), rect.height), Texture2D.whiteTexture);
         GUI.color = previous;
     }

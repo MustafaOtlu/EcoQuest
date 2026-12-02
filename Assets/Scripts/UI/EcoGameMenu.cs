@@ -132,7 +132,7 @@ public sealed class EcoGameMenu : MonoBehaviour
         GUI.Label(new Rect(area.x, area.y + 57f, area.width, 22f), main ? "Oyun seçenekleri" : "Oturum seçenekleri", EcoTheme.Muted);
 
         const float gap = 5f;
-        int count = main ? 8 : 7;
+        int count = main ? 8 : 9;
         var view = new Rect(area.x, area.y + 82f, area.width, Mathf.Max(1f, area.height - 82f));
         float height = Mathf.Clamp((view.height + gap) / count - gap, 34f, 40f);
         float w = BeginRows(view, count * (height + gap) - gap);
@@ -153,8 +153,18 @@ public sealed class EcoGameMenu : MonoBehaviour
         {
             if (EcoTheme.IconButton(Next(), "Uzman demo senaryoları", "ui_journal")) EcoExpertDemo.Current?.Open();
         }
-        else if (EcoTheme.IconButton(Next(), "Kontroller [F1]", "ui_help"))
-        { PlayerController.SetPaused(false); FindFirstObjectByType<EcoWorldHUD>()?.ShowHelp(); }
+        else
+        {
+            // The world HUD keeps three named buttons; the rest of its tools are here (GDD v5 §21 "Geri bildirim 28").
+            var skills = EcoSpecialization.Current;
+            int points = skills != null ? skills.Points : 0;
+            if (EcoTheme.IconButton(Next(), "Uzmanlık " + EcoKeys.Tag(EcoKeys.Action.Skills) + (points > 0 ? "  ·  " + points + " hak kullanılabilir" : ""), "ui_skills"))
+            { PlayerController.SetPaused(false); skills?.SetOpen(true); }
+            if (EcoTheme.IconButton(Next(), "Saha kataloğu: yapılar, düşmanlar, bitkiler", "ui_layers"))
+            { PlayerController.SetPaused(false); FindFirstObjectByType<EcoFieldCatalog>()?.Open(); }
+            if (EcoTheme.IconButton(Next(), "Kontroller [F1]", "ui_help"))
+            { PlayerController.SetPaused(false); FindFirstObjectByType<EcoWorldHUD>()?.ShowHelp(); }
+        }
         string survey = "Sürdürülebilirlik anketi (" + (main ? "ön" : "son") + (EcoSurvey.Done(!main) ? ") ✓" : ", isteğe bağlı)");
         if (EcoTheme.IconButton(Next(), survey, "ui_journal")) EcoSurvey.Current?.Open(!main);
         if (!main && EcoTheme.IconButton(Next(), "Ana menüye dön (kaydedilmemiş ilerleme kaybolur)", "yep")) ReturnToTitle();

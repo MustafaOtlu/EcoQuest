@@ -52,7 +52,9 @@ public static class EcoUI
     public static void CycleMode() => Mode = (HudMode)(((int)Mode + 1) % 3);
     private static bool StartsCollapsed(string card) => card == "environment" || card == "resources" || card == "local_quests";
     // These three sections now open on demand. Keep their new choices separate from the old dashboard layout.
-    private static string CardPreference(string card) => (StartsCollapsed(card) ? "EcoQuest.fieldGuide.card." : "EcoQuest.card.") + card;
+    // The region sheet and the side-quest drawer start closed again in the new layout (GDD v5 §21 "Geri bildirim 28").
+    private static string CardPreference(string card) => (card == "environment" || card == "local_quests" ? "EcoQuest.hud2.card."
+        : StartsCollapsed(card) ? "EcoQuest.fieldGuide.card." : "EcoQuest.card.") + card;
     public static bool Collapsed(string card) => PlayerPrefs.GetInt(CardPreference(card), StartsCollapsed(card) ? 1 : 0) == 1;
     public static void SetCollapsed(string card, bool value) { PlayerPrefs.SetInt(CardPreference(card), value ? 1 : 0); PlayerPrefs.Save(); LayoutChanged?.Invoke(); }
 

@@ -2,8 +2,9 @@ using UnityEngine;
 using UnityEngine.UI;
 using Tone = EcoHudStyle.Tone;
 
-// Player HUD: portrait and meters, a small objective tracker and an icon toolbelt.
-// Detailed resource counts remain in a collapsible foldout; [H] cycles Tam → Sade → Gizli.
+// Player HUD: portrait and meters, the objective and the tool belt. In the world (GDD v5 §21 "Geri bildirim 28") the
+// meters, the belt and EcoWorldHUD's named buttons share one bottom bar and the resource counters sit in the top strip;
+// the training scenes keep the older cards. [H] cycles Tam → Sade → Gizli.
 [DefaultExecutionOrder(40)]
 public sealed class EcoQuestHUD : MonoBehaviour
 {
@@ -24,6 +25,13 @@ public sealed class EcoQuestHUD : MonoBehaviour
     /// <summary>Bottom of the right HUD column (map + resources) in screen pixels.</summary>
     public static float RightColumnBottomPixels { get; private set; } = 300f;
     public const float LeftColumnWidth = 284f;
+    /// <summary>The bottom bar in canvas units: left edge from the screen centre, width and height (EcoWorldHUD draws its background).</summary>
+    public static float BarLeft { get; private set; } = -300f;
+    public static float BarWidth { get; private set; } = 600f;
+    public static float BarHeight { get; private set; } = 60f;
+    /// <summary>The current objective line; the run's quest panel (EcoRunUI) shows it on top.</summary>
+    public static string Objective { get; private set; } = "";
+    private const float BarVitalsWidth = 196f, BarGap = 10f, StripChipWidth = 66f, StripYepWidth = 104f;
     internal const float CompactLeftWidth = 218f;
     private float uiScale = 1f;
 
@@ -93,7 +101,13 @@ public sealed class EcoQuestHUD : MonoBehaviour
     private RectTransform resourceNotice;
     private Text resourceNoticeText;
     private float resourceNoticeUntil;
-    private Image yepIcon, yepFill; private RectTransform yepTrack; private Text yepText;
+    private Image yepIcon, yepFill; private RectTransform yepTrack, yepHit; private Text yepText;
+    // Top strip (world only): the counters move out of the resources card.
+    private RectTransform resourceStrip, yepChip;
+    private Image separatorA, separatorB;
+    private int stripMask = -1, laidOutStripMask = -2;
+    private bool laidOutChipVisible;
+    private float laidOutLeftTop = -1f;
     // Objective
     private Text objective;
     private string fullObjective = "";
@@ -126,6 +140,7 @@ public sealed class EcoQuestHUD : MonoBehaviour
         canvas = EcoUI.CreateCanvas("EcoQuest HUD", 20, out scaler);
         BuildCards();
         BuildDock();
+        if (!training) BuildStrip();
         foreach (var root in new[] { vitalsCard.root, resourcesCard.root, resourceNotice, objectiveCard.root, dock, modePanel, contextPanel, feedbackPanel, recoveryPanel })
             EcoUI.RegisterWorldLabelObstacle(root);
         EcoUI.LayoutChanged += MarkDirty;
@@ -221,9 +236,10 @@ public sealed class EcoQuestHUD : MonoBehaviour
         yepFill = EcoUI.Meter("YEP meter", resourcesCard.body, out yepTrack);
         hudStyle.Tint(yepText, Tone.Text);
         hudStyle.Tint(yepTrack.GetComponent<Image>(), Tone.Rule);
-        var yepHit = EcoUI.Panel("YEP hit", resourcesCard.body, new Vector2(0, 1), new Vector2(0, 1), Color.clear);
-        yepHit.rectTransform.anchoredPosition = new Vector2(0, -170); yepHit.rectTransform.sizeDelta = new Vector2(280, 36);
-        EcoUI.AddTooltip(yepHit.gameObject, "YEP: Yenilenebilir Enerji Puanı. Projeler ve bakım anları kalıcı YEP verir; her 40 YEP bir uzmanlık hakkı.");
+        var yepHitImage = EcoUI.Panel("YEP hit", resourcesCard.body, new Vector2(0, 1), new Vector2(0, 1), Color.clear);
+        yepHit = yepHitImage.rectTransform;
+        yepHit.anchoredPosition = new Vector2(0, -170); yepHit.sizeDelta = new Vector2(280, 36);
+        EcoUI.AddTooltip(yepHitImage.gameObject, "YEP: Yenilenebilir Enerji Puanı. Projeler ve bakım anları kalıcı YEP verir; her 40 YEP bir uzmanlık hakkı.");
 
         // Objective.
         objectiveCard = new EcoUI.Card("objective", canvas.transform, new Vector2(0.5f, 1), new Vector2(0.5f, 1), "poi_quest", "SIRADAKİ HEDEF",
@@ -236,6 +252,30 @@ public sealed class EcoQuestHUD : MonoBehaviour
         var marker = EcoUI.Fill("Objective accent", objectiveCard.root, Color.white);
         EcoUI.Place(marker.rectTransform, new Vector2(2f, -7f), new Vector2(2f, 20f));
         hudStyle.Tint(marker, Tone.Amber);
+    }
+
+    /// <summary>Moves the counters and YEP into the top strip; the resources card stays for the training scenes.</summary>
+    private void BuildStrip()
+    {
+        resourceStrip = EcoUI.Rect("Resource strip", canvas.transform, new Vector2(0, 1), new Vector2(0, 1));
+        resourceStrip.SetSiblingIndex(0);
+        for (int i = 0; i < Chips.Length; i++) { chipHits[i].transform.SetParent(resourceStrip, false); chipNames[i].gameObject.SetActive(false); }
+        var chip = EcoUI.Panel("YEP chip", resourceStrip, new Vector2(0, 1), new Vector2(0, 1), Color.white);
+        hudStyle.Tint(chip, Tone.Raised);
+        yepChip = chip.rectTransform;
+        yepIcon.transform.SetParent(yepChip, false); yepText.transform.SetParent(yepChip, false);
+        yepTrack.SetParent(yepChip, false); yepHit.SetParent(yepChip, false);
+        separatorA = EcoUI.Fill("Bar separator", canvas.transform, Color.white);
+        separatorB = EcoUI.Fill("Bar separator", canvas.transform, Color.white);
+        foreach (var separator in new[] { separatorA, separatorB })
+        {
+            var rt = separator.rectTransform; rt.anchorMin = rt.anchorMax = new Vector2(0.5f, 0f); rt.pivot = new Vector2(0.5f, 0f);
+            hudStyle.Tint(separator, Tone.Rule);
+        }
+        // The vitals sit in the bottom bar; the bar is their frame.
+        vitalsCard.root.anchorMin = vitalsCard.root.anchorMax = new Vector2(0.5f, 0f);
+        vitalsCard.root.pivot = Vector2.zero;
+        objectiveCard.root.anchorMin = objectiveCard.root.anchorMax = objectiveCard.root.pivot = new Vector2(0f, 1f);
     }
 
     private void BuildDock()
@@ -339,7 +379,7 @@ public sealed class EcoQuestHUD : MonoBehaviour
         chipIcons[i].rectTransform.localScale = Vector3.one * scale;
         chipIcons[i].rectTransform.anchoredPosition = new Vector2(4f - 11f * grow + shakeX, -4f + 11f * grow);
         chipValues[i].rectTransform.localScale = Vector3.one * (scale / EcoUI.RasterScale); // labels draw at the 2× raster
-        chipValues[i].rectTransform.anchoredPosition = new Vector2(32f + shakeX, -1f + 8.5f * grow);
+        chipValues[i].rectTransform.anchoredPosition = new Vector2(32f + shakeX, (training ? -1f : -6f) + 8.5f * grow);
         var text = hudStyle.ColorFor(Tone.Text);
         chipValues[i].color = flash > 0f ? Color.Lerp(text, tint, Mathf.Clamp01(flash * 1.4f)) : text;
         chipFlashes[i].color = new Color(tint.r, tint.g, tint.b, 0.35f * flash);
@@ -355,7 +395,9 @@ public sealed class EcoQuestHUD : MonoBehaviour
             c.a = g < 0.6f ? 1f : 1f - (g - 0.6f) / 0.4f;
             ghost.color = c;
             float w = ((RectTransform)chipHits[i].transform).sizeDelta.x;
-            EcoUI.Layout(ghost, new Vector2(w - 60f, -2f + 16f * (1f - (1f - g) * (1f - g))), new Vector2(54f, 18f));
+            float rise = 16f * (1f - (1f - g) * (1f - g));
+            // In the top strip the ghost drops below the chip instead of leaving the screen.
+            EcoUI.Layout(ghost, new Vector2(w - 60f, training ? -2f + rise : -30f - rise), new Vector2(54f, 18f));
         }
     }
 
@@ -366,6 +408,8 @@ public sealed class EcoQuestHUD : MonoBehaviour
         canvas.enabled = !EcoMarketUI.IsOpen && !EcoUI.ForeignWindowOpen;
         if (lastWidth != DisplayWidth || lastHeight != DisplayHeight || lastMode != EcoUI.Mode) dirty = true;
         if (Mathf.Abs(laidOutMapBottom - EcoWorldHUD.MapBottom) > 0.5f) dirty = true;
+        if (!training && (laidOutChipVisible != EcoRunUI.ChipVisible || Mathf.Abs(laidOutLeftTop - EcoWorldHUD.LeftColumnTop) > 0.5f
+            || laidOutStripMask != stripMask)) dirty = true;
         if (weapons == null) return;
         bool building = weapons.Builder != null && weapons.Builder.IsBuilding;
         if (buildingLayout != building) dirty = true;
@@ -435,8 +479,10 @@ public sealed class EcoQuestHUD : MonoBehaviour
             weapons.CollectedMetalScrap + weapons.CollectedPlasticScrap, weapons.CollectedOrganicWaste,
         };
         string resourceGain = null;
+        int mask = 0;
         for (int i = 0; i < counts.Length; i++)
         {
+            if (i < 2 || counts[i] > 0) mask |= 1 << i; // metal and plastic always; the rest once the player has some
             chipValues[i].text = counts[i].ToString();
             int gain = counts[i] - lastResources[i];
             if (resourcesReady && gain > 0 && resourceGain == null) resourceGain = "+" + gain + " " + Chips[i].name;
@@ -451,19 +497,21 @@ public sealed class EcoQuestHUD : MonoBehaviour
             AnimateChip(i);
         }
         resourcesReady = true;
+        stripMask = mask;
         if (resourceGain != null)
         {
             resourceNoticeText.text = resourceGain;
             resourceNoticeUntil = Time.unscaledTime + 2.4f;
         }
-        resourceNotice.gameObject.SetActive(!resourcesCard.body.gameObject.activeSelf
+        resourceNotice.gameObject.SetActive(training && !resourcesCard.body.gameObject.activeSelf
             && EcoUI.Mode != EcoUI.HudMode.Hidden && Time.unscaledTime < resourceNoticeUntil);
         if (weapons.Progression != null)
         {
             bool max = weapons.Progression.Level == EcoProgression.MaximumLevel;
             // GDD §7: YEP is a finite score (360); every 40 YEP is one specialisation right (9 in total).
             var progression = weapons.Progression;
-            yepText.text = "YEP " + progression.Experience + " / " + EcoProgression.MaximumExperience + "   ·   Hak " + progression.EarnedRights + " / 9";
+            yepText.text = training ? "YEP " + progression.Experience + " / " + EcoProgression.MaximumExperience + "   ·   Hak " + progression.EarnedRights + " / 9"
+                : "YEP " + progression.Experience;
             EcoUI.SetMeter(yepFill, yepTrack, max ? 1f : (progression.Experience % EcoProgression.PointsPerRight) / (float)EcoProgression.PointsPerRight, hudStyle.ColorFor(Tone.Amber));
         }
         // Tool belt
@@ -629,7 +677,7 @@ public sealed class EcoQuestHUD : MonoBehaviour
         if (EcoQuestBoard.FinishedCount != seenFinished)
         {
             seenFinished = EcoQuestBoard.FinishedCount;
-            weapons?.ShowFeedback("GÖREV TAMAMLANDI • " + EcoQuestBoard.LastFinished + " · " + EcoKeys.Tag(EcoKeys.Action.Quests) + " ile yenisini seç");
+            weapons?.ShowFeedback("GÖREV TAMAMLANDI • " + EcoQuestBoard.LastFinished + " · " + EcoKeys.Tag(EcoKeys.Action.Quests) + " yan görevlerden yenisini seç");
         }
         // GDD §12: the endgame state outranks the early-game guidance.
         if (finale != null && finale.Won) text = "Final kazanıldı · serbest oyun: siparişler ve çevre";
@@ -696,7 +744,7 @@ public sealed class EcoQuestHUD : MonoBehaviour
             // sunset) and no longer waits for harvested food; the step names the key, or the missing material and its source.
             else if (EcoHomeSaving.Current != null && EcoHomeSaving.Current.WantsObjective(out var savingText, out var savingGoal)) { text = savingText; goal = savingGoal; goalName = "Ev sayacı"; }
             else if (open >= 0) text = projects.Step(open, out goal, out goalName);
-            else if (weapons.Food > 0) text = "Ekosistemi koru · " + EcoKeys.Tag(EcoKeys.Action.Quests) + " görev panosundan bir iş seç";
+            else if (weapons.Food > 0) text = "Ekosistemi koru · " + EcoKeys.Tag(EcoKeys.Action.Quests) + " yan görevlerden bir iş seç";
             else
             {
                 text = "Bitkin büyüyor · bu sırada atıkları [1] vakumla topla";
@@ -705,6 +753,7 @@ public sealed class EcoQuestHUD : MonoBehaviour
         }
         EcoGuide.Target = goal; EcoGuide.Label = goalName;
         EcoPlaytestLog.Objective(text);
+        Objective = text;
         if (fullObjective != text)
         {
             fullObjective = text;
@@ -923,6 +972,106 @@ public sealed class EcoQuestHUD : MonoBehaviour
         EcoUI.Layout(feedback, new Vector2(12f, -6f), new Vector2(feedbackWidth - 24f, 44f));
         EcoUI.Place(recoveryPanel, new Vector2(0f, 80f), new Vector2(Mathf.Min(460f, width - 2f * margin), 72f));
         EcoUI.Layout(recovery, new Vector2(14f, -8f), new Vector2(recoveryPanel.sizeDelta.x - 28f, 56f));
+        if (!training) LayoutWorld(width, height, margin, hidden, sade, slotHeight, dockWidth);
+    }
+
+    /// <summary>The world layout (GDD v5 §21 "Geri bildirim 28"): one bottom bar with the meters, the belt and the named
+    /// buttons; the counters in the top strip; the objective at the top left unless the run's quest panel carries it.</summary>
+    private void LayoutWorld(float width, float height, float margin, bool hidden, bool sade, float slotHeight, float dockWidth)
+    {
+        // Bottom bar.
+        float barH = Mathf.Max(slotHeight, 60f);
+        float total = BarVitalsWidth + BarGap + dockWidth + BarGap + EcoWorldHUD.ActionsWidth;
+        bool showVitals = total <= width - 2f * margin;
+        if (!showVitals) total -= BarVitalsWidth + BarGap;
+        float left = -total * 0.5f;
+        BarLeft = left; BarWidth = hidden ? 0f : total; BarHeight = barH;
+        DockWidth = hidden ? 0f : total;
+
+        vitalsCard.SetVisible(!hidden && showVitals);
+        float vw = BarVitalsWidth - 8f, vh = barH - 8f;
+        vitalsCard.Layout(new Vector2(left + 4f, margin + 4f), vw, vh, forceExpanded: true);
+        vitalsCard.root.sizeDelta = new Vector2(vw, vh);
+        HudFrame(vitalsCard, false);
+        vitalsCard.rule.gameObject.SetActive(false); vitalsCard.toggle.gameObject.SetActive(false);
+        vitalsCard.title.gameObject.SetActive(false); vitalsCard.icon.gameObject.SetActive(false); vitalsCard.summary.gameObject.SetActive(false);
+        EcoUI.Place(vitalsCard.body, Vector2.zero, new Vector2(vw, vh));
+        bool hasPortrait = portrait.enabled && portrait.sprite != null;
+        EcoUI.Place(portraitRoot, new Vector2(4f, -(vh - 42f) * 0.5f), Vector2.one * 42f);
+        float meterX = hasPortrait ? 54f : 6f;
+        for (int i = 0; i < 3; i++)
+        {
+            float y = -(vh - 45f) * 0.5f - i * 15f;
+            EcoUI.LayoutIcon(meterIcons[i], new Vector2(meterX, y - 1f), 14f);
+            meterValues[i].alignment = TextAnchor.MiddleRight;
+            EcoUI.Layout(meterValues[i], new Vector2(vw - 66f, y), new Vector2(60f, 15f));
+            EcoUI.Place(meterTracks[i], new Vector2(meterX + 20f, y - 6f), new Vector2(vw - meterX - 90f, 4f));
+            EcoUI.Place(meterHits[i], new Vector2(meterX - 2f, y), new Vector2(vw - meterX, 15f));
+        }
+
+        float dockX = left + (showVitals ? BarVitalsWidth + BarGap : 0f) + dockWidth * 0.5f;
+        EcoUI.Place(dock, new Vector2(dockX, margin + (barH - slotHeight) * 0.5f), new Vector2(dockWidth, slotHeight));
+        dock.GetComponent<Image>().enabled = false; // the bar is the belt's frame
+        separatorA.gameObject.SetActive(!hidden && showVitals);
+        separatorB.gameObject.SetActive(!hidden);
+        EcoUI.Place(separatorA.rectTransform, new Vector2(left + BarVitalsWidth + BarGap * 0.5f, margin + 10f), new Vector2(1f, barH - 20f));
+        EcoUI.Place(separatorB.rectTransform, new Vector2(dockX + dockWidth * 0.5f + BarGap * 0.5f, margin + 10f), new Vector2(1f, barH - 20f));
+        modePanel.anchoredPosition = new Vector2(dockX, margin + barH + 6f);
+        DockTop = hidden ? margin : margin + barH + 6f + modePanel.sizeDelta.y;
+        contextBottom = -height * 0.5f + DockTop + 10f; contextFitFor = null;
+        FitContext();
+
+        // Counters in the top strip, after the region chip; metal and plastic always, the rest once there are some.
+        resourcesCard.SetVisible(false);
+        resourceNotice.gameObject.SetActive(false);
+        resourceStrip.gameObject.SetActive(!hidden);
+        float x0 = EcoWorldHUD.RegionChipWidth + 28f;
+        float room = Mathf.Max(0f, width - x0 - EcoWorldHUD.TopBarRightWidth - 8f);
+        EcoUI.Place(resourceStrip, new Vector2(x0, -11f), new Vector2(room, 30f));
+        float x = 0f;
+        laidOutStripMask = stripMask;
+        for (int i = 0; i < Chips.Length; i++)
+        {
+            var rt = (RectTransform)chipHits[i].transform;
+            bool show = (stripMask >> i & 1) != 0 && x + StripChipWidth <= room - StripYepWidth - 6f;
+            rt.gameObject.SetActive(show);
+            if (!show) continue;
+            EcoUI.Place(rt, new Vector2(x, 0f), new Vector2(StripChipWidth, 30f));
+            EcoUI.LayoutIcon(chipIcons[i], new Vector2(4f, -4f), 22f);
+            EcoUI.Layout(chipValues[i], new Vector2(32f, -6f), new Vector2(StripChipWidth - 34f, 17f));
+            x += StripChipWidth + 6f;
+        }
+        EcoUI.Place(yepChip, new Vector2(x, 0f), new Vector2(StripYepWidth, 30f));
+        EcoUI.LayoutIcon(yepIcon, new Vector2(4f, -4f), 22f);
+        EcoUI.Layout(yepText, new Vector2(30f, -2f), new Vector2(StripYepWidth - 34f, 16f));
+        EcoUI.Place(yepTrack, new Vector2(30f, -21f), new Vector2(StripYepWidth - 38f, 4f));
+        EcoUI.Place(yepHit, Vector2.zero, new Vector2(StripYepWidth, 30f));
+        RightColumnBottomPixels = EcoWorldHUD.MapBottom * uiScale;
+
+        // Objective at the top left; in a run the quest panel (EcoRunUI) shows it with the goals instead.
+        laidOutChipVisible = EcoRunUI.ChipVisible; laidOutLeftTop = EcoWorldHUD.LeftColumnTop;
+        objectiveCard.SetVisible(!hidden && !EcoRunUI.ChipVisible);
+        const float ow = 300f, oh = 48f;
+        objectiveCard.Layout(new Vector2(margin, -EcoWorldHUD.LeftColumnTop), ow, oh, false, true);
+        objectiveCard.root.sizeDelta = new Vector2(ow, oh);
+        HudFrame(objectiveCard, true);
+        objectiveCard.rule.gameObject.SetActive(false); objectiveCard.title.gameObject.SetActive(false);
+        objectiveCard.summary.gameObject.SetActive(false); objectiveCard.toggle.gameObject.SetActive(false);
+        EcoUI.LayoutIcon(objectiveCard.icon, new Vector2(11f, -14f), 20f);
+        objectiveCard.body.gameObject.SetActive(true);
+        EcoUI.Place(objectiveCard.body, new Vector2(40f, -6f), new Vector2(ow - 50f, 36f));
+        EcoUI.Layout(objective, Vector2.zero, new Vector2(ow - 50f, 36f));
+        objective.text = fullObjective;
+        objective.horizontalOverflow = HorizontalWrapMode.Wrap; objective.resizeTextForBestFit = true;
+        objective.resizeTextMinSize = 11 * EcoUI.RasterScale; objective.resizeTextMaxSize = 14 * EcoUI.RasterScale;
+
+        // Notices at the top centre start under the strip.
+        float stripBottom = EcoWorldHUD.TopBarBottom;
+        ObjectiveBottomPixels = stripBottom * uiScale;
+        feedbackTop = stripBottom + 10f;
+        EcoUI.Place(feedbackPanel, new Vector2(0f, -feedbackTop), new Vector2(Mathf.Min(520f, width - 2f * margin), 56f));
+        EcoUI.Layout(feedback, new Vector2(12f, -6f), new Vector2(feedbackPanel.sizeDelta.x - 24f, 44f));
+        VitalsBottom = margin;
     }
 
     private int DisplayWidth => Mathf.Max(1, Mathf.RoundToInt(canvas.pixelRect.width));

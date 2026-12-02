@@ -3,7 +3,8 @@ using UnityEngine;
 using UnityEngine.UI;
 using Tone = EcoHudStyle.Tone;
 
-// Local jobs remain part of the HUD; reading an instruction never opens a modal or pauses the world.
+// Side quests of the current region: a drawer at the bottom right that opens upwards ([G] or a click on its header).
+// Reading an instruction never opens a modal or pauses the world; "Bütün bölgeler" opens the full quest board.
 public sealed class EcoQuestSidebar
 {
     private const float Margin = 16f, RowHeight = 48f;
@@ -13,12 +14,14 @@ public sealed class EcoQuestSidebar
     private readonly ScrollRect listScroll, detailScroll;
     private readonly Text empty, detailTitle, detailState, detailBody, trackText;
     private readonly Image detailIcon;
-    private readonly Button track;
+    private readonly Button track, allRegions;
+    private readonly RectTransform keyBadge, headerHit;
+    private const float LinkHeight = 30f;
     private readonly List<Row> rows = new List<Row>();
     private List<EcoQuestBoard.Quest> quests = new List<EcoQuestBoard.Quest>();
     private EcoRegion region;
     private string selectedId = "";
-    private float nextRefresh, top, width, available, screenWidth, screenHeight, dockTop;
+    private float nextRefresh, bottom, width, available, screenWidth, screenHeight, topLimit, popupBottom;
     private bool visible = true, hasLayout;
 
     private sealed class Row
@@ -32,12 +35,31 @@ public sealed class EcoQuestSidebar
     public RectTransform Root => card.root;
     public RectTransform DetailsRoot => details;
 
-    internal EcoQuestSidebar(Transform parent, EcoHudStyle hudStyle)
+    internal EcoQuestSidebar(Transform parent, EcoHudStyle hudStyle, System.Action openBoard)
     {
         this.hudStyle = hudStyle;
-        card = new EcoUI.Card("local_quests", parent, new Vector2(0, 1), new Vector2(0, 1), "poi_quest", "Görevler",
-            "Bu bölgedeki görevler. Bir göreve tıkla, nasıl yapılacağını oku.");
+        card = new EcoUI.Card("local_quests", parent, new Vector2(1, 0), new Vector2(1, 0), "ui_orders", "Yan görevler",
+            "Bu bölgedeki yan görevler. Aç / kapat " + EcoKeys.Tag(EcoKeys.Action.Quests) + ". Bir göreve tıkla, nasıl yapılacağını oku.");
         hudStyle.Card(card);
+        // The whole header opens the drawer, not only the small arrow.
+        var header = EcoUI.Panel("Header hit", card.root, new Vector2(0, 1), new Vector2(0, 1), Color.clear);
+        headerHit = header.rectTransform;
+        header.transform.SetSiblingIndex(1);
+        var headerButton = header.gameObject.AddComponent<Button>(); headerButton.transition = Selectable.Transition.None;
+        headerButton.onClick.AddListener(Toggle);
+        var badge = EcoUI.Panel("Key", card.root, new Vector2(1, 1), new Vector2(1, 1), Color.white, false);
+        hudStyle.Tint(badge, Tone.Surface);
+        keyBadge = badge.rectTransform;
+        var keyText = EcoUI.Label("Key text", badge.transform, EcoKeys.Label(EcoKeys.Action.Quests), 10, TextAnchor.MiddleCenter, EcoUI.PaperInk, true);
+        hudStyle.Tint(keyText, Tone.Muted);
+        EcoUI.Place(keyBadge, new Vector2(-34f, -9f), new Vector2(20f, 16f));
+        EcoUI.Layout(keyText, Vector2.zero, new Vector2(20f, 16f));
+        var link = EcoUI.Panel("All regions", card.body, new Vector2(0, 1), new Vector2(0, 1), Color.white);
+        hudStyle.Tint(link, Tone.Raised);
+        allRegions = link.gameObject.AddComponent<Button>(); allRegions.targetGraphic = link;
+        allRegions.onClick.AddListener(() => openBoard?.Invoke());
+        var linkText = EcoUI.Label("Text", link.transform, "Bütün bölgelerin görevleri ›", 13, TextAnchor.MiddleCenter, EcoUI.Ink, true);
+        hudStyle.Tint(linkText, Tone.Text);
         card.toggle.onClick.AddListener(() => { if (card.IsCollapsed) selectedId = ""; Relayout(); });
         var list = EcoUI.Panel("Task viewport", card.body, new Vector2(0, 1), new Vector2(0, 1), Color.clear);
         viewport = list.rectTransform;
@@ -47,6 +69,7 @@ public sealed class EcoQuestSidebar
         empty = EcoUI.Label("No local tasks", card.body, "Bu bölgede açık görev yok.", 13, TextAnchor.MiddleCenter, EcoUI.Muted);
 
         hudStyle.Tint(empty, Tone.Muted);
+        ButtonColors(allRegions);
         details = hudStyle.Surface(EcoUI.Panel("Task instructions", parent, new Vector2(0, 1), new Vector2(0, 1), EcoUI.Surface)).rectTransform;
         var layer = details.gameObject.AddComponent<Canvas>(); layer.overrideSorting = true; layer.sortingOrder = 26;
         details.gameObject.AddComponent<GraphicRaycaster>();
@@ -105,10 +128,18 @@ public sealed class EcoQuestSidebar
         Relayout();
     }
 
-    public void Layout(float top, float width, float availableHeight, float viewWidth, float viewHeight, float dockTop)
+    /// <summary>Places the drawer: its bottom edge, its width, the height it may grow to and the highest point for the instructions.</summary>
+    public void Layout(float bottom, float width, float availableHeight, float viewWidth, float viewHeight, float topLimit, float popupBottom)
     {
-        this.top = top; this.width = width; available = availableHeight;
-        screenWidth = viewWidth; screenHeight = viewHeight; this.dockTop = dockTop; hasLayout = true;
+        this.popupBottom = Mathf.Max(bottom, popupBottom); this.bottom = bottom; this.width = width; available = availableHeight;
+        screenWidth = viewWidth; screenHeight = viewHeight; this.topLimit = topLimit; hasLayout = true;
+        Relayout();
+    }
+
+    public void Toggle()
+    {
+        if (!card.IsCollapsed) selectedId = "";
+        EcoUI.SetCollapsed(card.key, !card.IsCollapsed);
         Relayout();
     }
 
@@ -160,12 +191,19 @@ public sealed class EcoQuestSidebar
         if (!hasLayout) return;
         bool show = visible && available >= EcoUI.Card.HeaderHeight;
         card.SetVisible(show);
-        float wantedBody = quests.Count == 0 ? 66 : Mathf.Min(5 * RowHeight + 20, quests.Count * RowHeight + 20);
+        float wantedBody = (quests.Count == 0 ? 66 : Mathf.Min(5 * RowHeight + 20, quests.Count * RowHeight + 20)) + LinkHeight;
         float bodyHeight = Mathf.Min(wantedBody, Mathf.Max(0, available - EcoUI.Card.HeaderHeight));
-        bool overflow = !card.IsCollapsed && quests.Count * RowHeight > Mathf.Max(0, bodyHeight - 20) + 1;
+        float listHeight = Mathf.Max(0, bodyHeight - 20 - LinkHeight);
+        bool overflow = !card.IsCollapsed && quests.Count * RowHeight > listHeight + 1;
         card.summary.text = quests.Count + (overflow ? " · Kaydır" : "");
-        card.Layout(new Vector2(Margin, -top), card.IsCollapsed ? EcoQuestHUD.CompactLeftWidth : width, bodyHeight, true);
-        EcoUI.Place(viewport, new Vector2(12, -8), new Vector2(width - 24, Mathf.Max(0, bodyHeight - 20)));
+        card.Layout(new Vector2(-Margin, bottom), width, bodyHeight, true);
+        // The drawer opens upwards: the arrow points up while it is closed.
+        EcoUI.SetIcon(card.chevron, card.IsCollapsed ? "ui_collapse" : "ui_expand");
+        EcoUI.Place(headerHit, Vector2.zero, new Vector2(width - 62, EcoUI.Card.HeaderHeight));
+        EcoUI.Layout(card.summary, new Vector2(width - 120, -8), new Vector2(76, 18)); // left of the key badge
+        EcoUI.Place((RectTransform)allRegions.transform, new Vector2(12, -(bodyHeight - LinkHeight - 4)), new Vector2(width - 24, LinkHeight - 4));
+        EcoUI.Layout(allRegions.GetComponentInChildren<Text>(), new Vector2(6, -3), new Vector2(width - 36, 20));
+        EcoUI.Place(viewport, new Vector2(12, -8), new Vector2(width - 24, listHeight));
         EcoUI.Place(content, content.anchoredPosition, new Vector2(width - 24, quests.Count * RowHeight));
         for (int i = 0; i < quests.Count; i++)
         {
@@ -187,7 +225,7 @@ public sealed class EcoQuestSidebar
         }
         for (int i = quests.Count; i < rows.Count; i++) { rows[i].quest = null; rows[i].root.gameObject.SetActive(false); }
         empty.gameObject.SetActive(quests.Count == 0);
-        EcoUI.Layout(empty, new Vector2(18, -8), new Vector2(width - 36, Mathf.Max(22, bodyHeight - 20)));
+        EcoUI.Layout(empty, new Vector2(18, -8), new Vector2(width - 36, Mathf.Max(22, listHeight)));
         ShowInstructions(show && !card.IsCollapsed ? Selected() : null);
     }
 
@@ -203,11 +241,12 @@ public sealed class EcoQuestSidebar
         float stateHeight = Mathf.Min(80, Height(detailState, popupWidth - 36, 18));
         float bodyHeight = Height(detailBody, popupWidth - 44, 40);
         float header = 20 + titleHeight + 10 + stateHeight + 16;
-        float maxBottom = screenHeight - dockTop - 12;
-        float popupHeight = Mathf.Min(430, maxBottom - 96, header + Mathf.Min(bodyHeight, 240) + 76);
+        // Beside the drawer, on its left, kept above the bottom bar.
+        float maxBottom = screenHeight - popupBottom;
+        float popupHeight = Mathf.Min(430, maxBottom - topLimit, header + Mathf.Min(bodyHeight, 240) + 76);
         popupHeight = Mathf.Max(header + 92, popupHeight);
-        float popupTop = Mathf.Clamp(top, 96, Mathf.Max(96, maxBottom - popupHeight));
-        float x = Mathf.Min(Margin + width + 12, screenWidth - popupWidth - Margin);
+        float popupTop = Mathf.Max(topLimit, maxBottom - popupHeight);
+        float x = Mathf.Max(Margin, screenWidth - Margin - width - 12 - popupWidth);
         EcoUI.Place(details, new Vector2(x, -popupTop), new Vector2(popupWidth, popupHeight));
         EcoUI.LayoutIcon(detailIcon, new Vector2(18, -20), 26);
         EcoUI.Layout(detailTitle, new Vector2(54, -20), new Vector2(popupWidth - 104, titleHeight));
